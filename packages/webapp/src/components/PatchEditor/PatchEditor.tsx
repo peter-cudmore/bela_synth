@@ -1,13 +1,13 @@
+import { useState } from 'react'
 import { usePatchStore } from '../../store/patchStore.ts'
-
-// Panels — to be implemented in Stage 2
-// import OscillatorPanel from '../OscillatorPanel/OscillatorPanel.tsx'
-// import FilterPanel from '../FilterPanel/FilterPanel.tsx'
-// import EnvelopePanel from '../EnvelopePanel/EnvelopePanel.tsx'
-// import EffectsChain from '../EffectsChain/EffectsChain.tsx'
+import OscillatorPanel from '../OscillatorPanel/OscillatorPanel.tsx'
+import FilterPanel from '../FilterPanel/FilterPanel.tsx'
+import AmpPanel from '../AmpPanel/AmpPanel.tsx'
+import EffectsChain from '../EffectsChain/EffectsChain.tsx'
 
 export default function PatchEditor() {
-  const { editingPatch, activeSlotId } = usePatchStore()
+  const { editingPatch, activeSlotId, savePatch, setEditingPatch, loading } = usePatchStore()
+  const [saving, setSaving] = useState(false)
 
   if (!editingPatch) {
     return (
@@ -17,30 +17,44 @@ export default function PatchEditor() {
     )
   }
 
+  const handleSave = async () => {
+    if (activeSlotId === null) return
+    setSaving(true)
+    await savePatch(activeSlotId, editingPatch)
+    setSaving(false)
+  }
+
   return (
     <div className="flex flex-col gap-4 p-4">
+      {/* Header */}
       <div className="flex items-center gap-3">
-        <span className="text-xs text-gray-500 tabular-nums">
+        <span className="text-xs text-gray-500 tabular-nums w-8">
           {activeSlotId !== null ? String(activeSlotId).padStart(3, '0') : '---'}
         </span>
-        <h2 className="text-lg font-semibold">{editingPatch.name}</h2>
+        <input
+          type="text"
+          value={editingPatch.name}
+          onChange={(e) => setEditingPatch({ ...editingPatch, name: e.target.value })}
+          className="bg-transparent text-lg font-semibold focus:outline-none border-b border-transparent focus:border-gray-500 transition-colors"
+        />
+        <button
+          onClick={handleSave}
+          disabled={saving || loading || activeSlotId === null}
+          className="ml-auto px-3 py-1 text-xs bg-accent hover:bg-accent-muted disabled:opacity-40 disabled:cursor-not-allowed rounded transition-colors"
+        >
+          {saving ? 'Saving…' : 'Save'}
+        </button>
       </div>
 
-      {/* Panels will be slotted in here during Stage 2 */}
-      <div className="grid grid-cols-3 gap-4">
-        <Placeholder label="Oscillators" />
-        <Placeholder label="Filter" />
-        <Placeholder label="Amp / Glide" />
-      </div>
-      <Placeholder label="Effects Chain" />
-    </div>
-  )
-}
+      {/* Panels */}
+      <OscillatorPanel />
 
-function Placeholder({ label }: { label: string }) {
-  return (
-    <div className="border border-dashed border-gray-700 rounded-lg p-4 text-gray-600 text-sm text-center">
-      {label}
+      <div className="grid grid-cols-2 gap-4">
+        <FilterPanel />
+        <AmpPanel />
+      </div>
+
+      <EffectsChain />
     </div>
   )
 }
