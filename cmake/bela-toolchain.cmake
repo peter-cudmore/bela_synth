@@ -5,8 +5,8 @@ set(CMAKE_SYSTEM_PROCESSOR arm)
 set(triple arm-linux-gnueabihf)
 
 set(CMAKE_CXX_STANDARD  14)
-set(CMAKE_C_COMPILER            /usr/bin/clang-16)
-set(CMAKE_CXX_COMPILER          /usr/bin/clang++-16)
+set(CMAKE_C_COMPILER            /usr/bin/clang)
+set(CMAKE_CXX_COMPILER          /usr/bin/clang++)
 
 set(CMAKE_TRY_COMPILE_TARGET_TYPE  STATIC_LIBRARY)
 set(CMAKE_C_COMPILER_TARGET ${triple})
