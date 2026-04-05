@@ -2,13 +2,10 @@
 #include <Bela.h>
 #include <messages.hpp>
 
-#define MAX_MIDI_CHANNELS 4
 struct Synth {
     PatchConfig patchConfig;
     VoiceConfig voiceConfig;
     VoiceState state;
-    usize active_voices = 0;
-    int8_t channel_to_voice[MAX_MIDI_CHANNELS] = {-1, -1, -1, -1};
 };
 
 Synth synth = {0};
@@ -20,63 +17,42 @@ float apply_velocity_curve(uint8_t vel) {
 }
 
 
-int8_t new_voice(const NoteOnOffEvent event) {
-
-    const usize voice = synth.active_voices++;
-    start_oscillators(event.note, apply_velocity_curve(event.vel), voice,
+void start_voice(uint8_t channel, const NoteOnOffEvent event) {
+    start_oscillators(event.note, apply_velocity_curve(event.vel), channel,
         &synth.patchConfig.oscillatorArrayConfig,
         synth.voiceConfig.oscillatorVoiceConfig,
         &synth.state.oscillatorArrayState
     );
-
     begin_attack(&synth.patchConfig.amp_config,
-        synth.voiceConfig.amp_envelopes + voice,
-        synth.state.amp_env_state + voice
+        synth.voiceConfig.amp_envelopes + channel,
+        synth.state.amp_env_state + channel
     );
     begin_attack(&synth.patchConfig.filter_config.env_config,
-        synth.voiceConfig.filter_envelopes + voice,
-        synth.state.filter_env_state + voice
+        synth.voiceConfig.filter_envelopes + channel,
+        synth.state.filter_env_state + channel
     );
-    return static_cast<int8_t>(voice);
+    synth.voiceConfig.notes[channel] = {event.note, event.vel};
 }
 
 
-void handle_note_event(uint8_t channel, NoteOnOffEvent event){
-    if (channel >= MAX_MIDI_CHANNELS) {
-        // error
-        return;
-    }
-
-
-
-    if (synth.channel_to_voice[channel] < 0){
-        if (event.vel > 0) {
-
-            auto voice = new_voice(event);
-            synth.channel_to_voice[channel] = voice;
-        }
-
-        // else note off when the note is not on.. aka, somethings has gone wrong.
-        return;
-    }
-
-    const auto voice = static_cast<usize>(synth.channel_to_voice[channel]);
-
+void handle_note_event(uint8_t channel, NoteOnOffEvent event) {
+    if (channel >= MAX_VOICES) return;
 
     if (event.vel == 0) {
-        begin_release(synth.state.amp_env_state + voice);
+        begin_release(synth.state.amp_env_state + channel);
+        begin_release(synth.state.filter_env_state + channel);
+        return;
+    }
+
+    if (synth.state.amp_env_state[channel].phase == ADSR_STATE_SILENT) {
+        start_voice(channel, event);
     } else {
-        begin_retrigger(synth.state.amp_env_state + voice);
-    }
+        begin_retrigger(synth.state.amp_env_state + channel);
+        begin_retrigger(synth.state.filter_env_state + channel);
 
-    if (event.note != synth.voiceConfig.notes[voice].midi_note)
-    {
-
-        // begin_slide(voice, note)
-    }
-
-    if (event.vel != synth.voiceConfig.notes[voice].velocity) {
-        // handle velocity change
+        if (event.note != synth.voiceConfig.notes[channel].midi_note) {
+            // begin_slide(channel, event.note)
+        }
     }
 }
 
@@ -101,8 +77,8 @@ void compare_set(V &current, const V& target) {
 }
 
 void update_pitches(uint8_t osc) {
-    for (auto v: synth.channel_to_voice) {
-        if (v == -1) continue;
+    for (usize v = 0; v < MAX_VOICES; v++) {
+        if (synth.state.amp_env_state[v].phase == ADSR_STATE_SILENT) continue;
 
         uint8_t note = synth.voiceConfig.notes[v].midi_note;
         update_frequency(note, v, osc,
@@ -150,38 +126,24 @@ void handle_osc_event(uint8_t osc, ParameterType p, ParameterValue v) {
 
 }
 
-void delete_voice(usize voice) {
-    copy_voice(voice, synth.active_voices,
-        synth.voiceConfig.oscillatorVoiceConfig,
-        &synth.state.oscillatorArrayState
-    );
-    synth.active_voices--;
-
-}
-
 void render_into(float* buffer, usize samples, usize channels) {
 
     Buffer ibuffer = {0};
-    Buffer vBuffer = {0};
     ibuffer.frames = samples;
-    ibuffer.channels = synth.active_voices;
-    vBuffer.frames = samples;
-    vBuffer.channels = synth.active_voices;
+    ibuffer.channels = MAX_VOICES;
 
     render_osc(
-        & synth.patchConfig.oscillatorArrayConfig,
+        &synth.patchConfig.oscillatorArrayConfig,
         synth.voiceConfig.oscillatorVoiceConfig,
         &synth.state.oscillatorArrayState,
         ibuffer
-        );
-
-    render_adsr_into_buffer(
-        synth.voiceConfig.amp_envelopes,
-        synth.state.amp_env_state,
-        vBuffer
     );
 
-    for (usize v = 0; v < synth.active_voices; v++) {
+    for (usize v = 0; v < MAX_VOICES; v++) {
+        if (synth.state.amp_env_state[v].phase == ADSR_STATE_SILENT) continue;
+
+        float* voice_samples = ibuffer.samples + v * ibuffer.frames;
+
         Buffer filter_env_buf = {0};
         filter_env_buf.frames = samples;
         filter_env_buf.channels = 1;
@@ -194,34 +156,31 @@ void render_into(float* buffer, usize samples, usize channels) {
             &synth.patchConfig.filter_config,
             filter_env_buf.samples,
             &synth.state.filter_state[v],
-            ibuffer.samples + v * ibuffer.frames,
+            voice_samples,
             samples
         );
+
+        Buffer amp_env_buf = {0};
+        amp_env_buf.frames = samples;
+        amp_env_buf.channels = 1;
+        render_adsr_into_buffer(
+            &synth.voiceConfig.amp_envelopes[v],
+            &synth.state.amp_env_state[v],
+            amp_env_buf
+        );
+        for (usize i = 0; i < samples; i++) {
+            voice_samples[i] *= amp_env_buf.samples[i];
+        }
     }
 
-    mix_to_mono(vBuffer, ibuffer);
-
-    // temp final mix
-    float* read_ptr = ibuffer.samples;
-    float* write_ptr = buffer;
-    for (auto i = 0; i < samples; i++){
+    // mix all voices to output
+    for (usize i = 0; i < samples; i++) {
         float out = 0.0f;
-        for (auto v = 0; v < ibuffer.channels; v++) {
-            out += *read_ptr++;
+        for (usize v = 0; v < MAX_VOICES; v++) {
+            out += ibuffer.samples[v * ibuffer.frames + i];
         }
-
-        for (auto c = 0; c < channels; c++){
-            *write_ptr++ = out;
-        }
-    }
-
-    for (auto idx =0; idx < MAX_MIDI_CHANNELS; idx++) {
-        int8_t voice = synth.channel_to_voice[idx];
-        if (voice == -1) continue;
-
-        if (synth.state.amp_env_state[voice].phase == ADSR_STATE_SILENT) {
-            delete_voice(voice);
-            synth.channel_to_voice[idx] = -1;
+        for (usize c = 0; c < channels; c++) {
+            *buffer++ = out;
         }
     }
 }
