@@ -2,6 +2,7 @@
 #include "osc.h"
 #include "adsr.h"
 #include "svf.h"
+#include "glide.h"
 #include <messages.hpp>
 
 struct NoteData {
@@ -15,6 +16,7 @@ struct PatchConfig {
     OscillatorArrayConfig oscillatorArrayConfig = {0};
     ADSRConfig amp_config = {};
     SVFConfig filter_config = {};
+    GlideConfig glide_config = {};
 };
 
 // Per voice config for synth
@@ -34,6 +36,7 @@ struct VoiceState {
     ADSRState amp_env_state[MAX_VOICES] = {};
     ADSRState filter_env_state[MAX_VOICES] = {};
     SVFVoiceState filter_state[MAX_VOICES] = {};
+    GlideState glide_state[MAX_VOICES] = {};
 };
 
 

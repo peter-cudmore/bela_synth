@@ -62,6 +62,20 @@ void update_frequency(
     set_frequency(voice_cfg, freq);
 }
 
+void update_voice_pitch(
+    float note,
+    usize voice,
+    const OscillatorArrayConfig *array_config,
+    OscillatorVoiceConfig *voice_config
+) {
+    float base_freq = 440.0f * powf_neon(2.0f, (note - 69.0f) / 12.0f);
+    for (usize osc = 0; osc < N_OSCS; osc++) {
+        float tune = (float)array_config->coarse[osc] + array_config->fine[osc];
+        float freq = base_freq * powf_neon(2.0f, tune / 12.0f);
+        set_frequency(voice_config + voice * N_OSCS + osc, freq);
+    }
+}
+
 void start_oscillators(uint8_t note, float vel,
     usize voice,
     const OscillatorArrayConfig *array_config,

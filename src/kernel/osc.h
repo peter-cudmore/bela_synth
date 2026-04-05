@@ -52,3 +52,11 @@ void update_frequency(
     OscillatorVoiceConfig *voice_config
 );
 
+// Update all oscillators for a voice from a fractional MIDI note (e.g. during glide).
+void update_voice_pitch(
+    float note,
+    usize voice,
+    const OscillatorArrayConfig *array_config,
+    OscillatorVoiceConfig *voice_config
+);
+

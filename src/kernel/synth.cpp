@@ -31,6 +31,7 @@ void start_voice(uint8_t channel, const NoteOnOffEvent event) {
         synth.voiceConfig.filter_envelopes + channel,
         synth.state.filter_env_state + channel
     );
+    glide_snap(&synth.state.glide_state[channel], (float)event.note);
     synth.voiceConfig.notes[channel] = {event.note, event.vel};
 }
 
@@ -49,10 +50,10 @@ void handle_note_event(uint8_t channel, NoteOnOffEvent event) {
     } else {
         begin_retrigger(synth.state.amp_env_state + channel);
         begin_retrigger(synth.state.filter_env_state + channel);
-
-        if (event.note != synth.voiceConfig.notes[channel].midi_note) {
-            // begin_slide(channel, event.note)
-        }
+        begin_glide(&synth.patchConfig.glide_config,
+                    &synth.state.glide_state[channel],
+                    (float)event.note);
+        synth.voiceConfig.notes[channel] = {event.note, event.vel};
     }
 }
 
@@ -141,6 +142,15 @@ void render_into(float* buffer, usize samples, usize channels) {
 
     for (usize v = 0; v < MAX_VOICES; v++) {
         if (synth.state.amp_env_state[v].phase == ADSR_STATE_SILENT) continue;
+
+        GlideState* gs = &synth.state.glide_state[v];
+        if (glide_active(gs)) {
+            float note = tick_glide(gs);
+            update_voice_pitch(note, v,
+                &synth.patchConfig.oscillatorArrayConfig,
+                synth.voiceConfig.oscillatorVoiceConfig
+            );
+        }
 
         float* voice_samples = ibuffer.samples + v * ibuffer.frames;
 
