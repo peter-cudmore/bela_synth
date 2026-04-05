@@ -22,14 +22,21 @@ struct OscillatorVoiceConfig  {
 };
 
 struct OscillatorArrayState {
-    float phase[MAX_VOICES * N_OSCS] = {0};
-    float accumulator[MAX_VOICES * N_OSCS] = {0};
+    float phase[MAX_VOICES * N_UNISON * N_OSCS] = {0};
+    float accumulator[MAX_VOICES * N_UNISON * N_OSCS] = {0};
+};
+
+// Patch-level unison configuration.
+struct UnisonConfig {
+    float detune = 0.0f;  // semitone spread across all unison voices (e.g. 0.2 = ±0.1 st each)
 };
 
 
+// Start all unison sub-voices for a channel.
 void start_oscillators(uint8_t note, float vel,
-    usize voice,
+    usize channel,
     const OscillatorArrayConfig *array_config,
+    const UnisonConfig *unison_config,
     OscillatorVoiceConfig *voice_config,
     OscillatorArrayState *state);
 
@@ -52,11 +59,12 @@ void update_frequency(
     OscillatorVoiceConfig *voice_config
 );
 
-// Update all oscillators for a voice from a fractional MIDI note (e.g. during glide).
+// Update all unison sub-voices for a channel from a fractional MIDI note (e.g. during glide).
 void update_voice_pitch(
     float note,
-    usize voice,
+    usize channel,
     const OscillatorArrayConfig *array_config,
+    const UnisonConfig *unison_config,
     OscillatorVoiceConfig *voice_config
 );
 

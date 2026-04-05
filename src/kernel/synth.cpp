@@ -20,6 +20,7 @@ float apply_velocity_curve(uint8_t vel) {
 void start_voice(uint8_t channel, const NoteOnOffEvent event) {
     start_oscillators(event.note, apply_velocity_curve(event.vel), channel,
         &synth.patchConfig.oscillatorArrayConfig,
+        &synth.patchConfig.unison_config,
         synth.voiceConfig.oscillatorVoiceConfig,
         &synth.state.oscillatorArrayState
     );
@@ -148,6 +149,7 @@ void render_into(float* buffer, usize samples, usize channels) {
             float note = tick_glide(gs);
             update_voice_pitch(note, v,
                 &synth.patchConfig.oscillatorArrayConfig,
+                &synth.patchConfig.unison_config,
                 synth.voiceConfig.oscillatorVoiceConfig
             );
         }

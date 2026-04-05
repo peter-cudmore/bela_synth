@@ -17,13 +17,14 @@ struct PatchConfig {
     ADSRConfig amp_config = {};
     SVFConfig filter_config = {};
     GlideConfig glide_config = {};
+    UnisonConfig unison_config = {};
 };
 
 // Per voice config for synth
 // generated & updated from note on/off and velocity changes
 struct VoiceConfig {
     NoteData notes[MAX_VOICES] = {0};
-    OscillatorVoiceConfig oscillatorVoiceConfig[MAX_VOICES] = {0};
+    OscillatorVoiceConfig oscillatorVoiceConfig[MAX_VOICES * N_UNISON] = {0};
     ADSRSampleDelta amp_envelopes[MAX_VOICES] = {0};
     ADSRSampleDelta filter_envelopes[MAX_VOICES] = {0};
     uint16_t active_voices = 0;
