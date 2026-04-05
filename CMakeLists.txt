@@ -27,8 +27,8 @@ set_target_properties(bass_synth
 
 target_link_libraries(bass_synth
         bela
-       belaextra
-       rt
+        belaextra
+        rt
         zmq
 )
 

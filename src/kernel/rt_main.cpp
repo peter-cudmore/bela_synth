@@ -41,7 +41,7 @@ void render(BelaContext* context, void* userData){
     }
 
     render_into(context->audioOut, context->audioFrames, context->audioOutChannels);
-
+    
 }
 
 

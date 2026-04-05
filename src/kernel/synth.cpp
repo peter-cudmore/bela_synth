@@ -20,8 +20,6 @@ float apply_velocity_curve(uint8_t vel) {
 }
 
 
-
-
 int8_t new_voice(const NoteOnOffEvent event) {
 
     const usize voice = synth.active_voices++;
@@ -34,6 +32,10 @@ int8_t new_voice(const NoteOnOffEvent event) {
     begin_attack(&synth.patchConfig.amp_config,
         synth.voiceConfig.amp_envelopes + voice,
         synth.state.amp_env_state + voice
+    );
+    begin_attack(&synth.patchConfig.filter_config.env_config,
+        synth.voiceConfig.filter_envelopes + voice,
+        synth.state.filter_env_state + voice
     );
     return static_cast<int8_t>(voice);
 }
@@ -179,6 +181,24 @@ void render_into(float* buffer, usize samples, usize channels) {
         vBuffer
     );
 
+    for (usize v = 0; v < synth.active_voices; v++) {
+        Buffer filter_env_buf = {0};
+        filter_env_buf.frames = samples;
+        filter_env_buf.channels = 1;
+        render_adsr_into_buffer(
+            &synth.voiceConfig.filter_envelopes[v],
+            &synth.state.filter_env_state[v],
+            filter_env_buf
+        );
+        render_svf(
+            &synth.patchConfig.filter_config,
+            filter_env_buf.samples,
+            &synth.state.filter_state[v],
+            ibuffer.samples + v * ibuffer.frames,
+            samples
+        );
+    }
+
     mix_to_mono(vBuffer, ibuffer);
 
     // temp final mix
@@ -221,7 +241,9 @@ void handle_Osc3_Waveform(uint8_t channel, WaveformEnum waveform){
 
 }
 
-void handle_Filter_Mode(uint8_t channel, FilterModeEnum){}
+void handle_Filter_Mode(uint8_t, FilterModeEnum mode) {
+    synth.patchConfig.filter_config.mode = mode;
+}
 void handle_Osc1_Coarse(uint8_t, int8_t){}
 void handle_Osc1_Fine(uint8_t, int8_t){}
 void handle_Osc1_Gain(uint8_t, int8_t){}
@@ -231,14 +253,30 @@ void handle_Osc2_Gain(uint8_t, int8_t){}
 void handle_Osc3_Coarse(uint8_t, int8_t){}
 void handle_Osc3_Fine(uint8_t, int8_t){}
 void handle_Osc3_Gain(uint8_t, int8_t){}
-void handle_Filter_Resonance(uint8_t, uint8_t){}
+void handle_Filter_Resonance(uint8_t, uint8_t res) {
+    synth.patchConfig.filter_config.resonance = res * (1.0f / 255.0f);
+    update_svf_coeffs(&synth.patchConfig.filter_config, synth.patchConfig.filter_config.cutoff);
+}
 void handle_Amp_Gain(uint8_t, int8_t){}
-void handle_Filter_Cutoff(uint8_t, float){}
-void handle_Filter_Attack(uint8_t, float){}
-void handle_Filter_Decay(uint8_t, float){}
-void handle_Filter_Sustain(uint8_t, float){}
-void handle_Filter_Release(uint8_t, float){}
-void handle_Filter_Emphasis(uint8_t, float){}
+void handle_Filter_Cutoff(uint8_t, float cutoff) {
+    synth.patchConfig.filter_config.cutoff = cutoff;
+    update_svf_coeffs(&synth.patchConfig.filter_config, cutoff);
+}
+void handle_Filter_Attack(uint8_t, float ms) {
+    synth.patchConfig.filter_config.env_config.attack = ms;
+}
+void handle_Filter_Decay(uint8_t, float ms) {
+    synth.patchConfig.filter_config.env_config.decay = ms;
+}
+void handle_Filter_Sustain(uint8_t, float pct) {
+    synth.patchConfig.filter_config.env_config.sustain = pct * 0.01f;
+}
+void handle_Filter_Release(uint8_t, float ms) {
+    synth.patchConfig.filter_config.env_config.release = ms;
+}
+void handle_Filter_Emphasis(uint8_t, float pct) {
+    synth.patchConfig.filter_config.env_amount = pct * 0.01f;
+}
 void handle_Amp_Attack(uint8_t, float){}
 void handle_Amp_Decay(uint8_t, float){}
 void handle_Amp_Sustain(uint8_t, float){}

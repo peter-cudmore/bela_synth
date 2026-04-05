@@ -1,6 +1,7 @@
 #pragma once
 #include "osc.h"
 #include "adsr.h"
+#include "svf.h"
 #include <messages.hpp>
 
 struct NoteData {
@@ -13,6 +14,7 @@ struct NoteData {
 struct PatchConfig {
     OscillatorArrayConfig oscillatorArrayConfig = {0};
     ADSRConfig amp_config = {};
+    SVFConfig filter_config = {};
 };
 
 // Per voice config for synth
@@ -21,6 +23,7 @@ struct VoiceConfig {
     NoteData notes[MAX_VOICES] = {0};
     OscillatorVoiceConfig oscillatorVoiceConfig[MAX_VOICES] = {0};
     ADSRSampleDelta amp_envelopes[MAX_VOICES] = {0};
+    ADSRSampleDelta filter_envelopes[MAX_VOICES] = {0};
     uint16_t active_voices = 0;
 };
 
@@ -29,6 +32,8 @@ struct VoiceConfig {
 struct VoiceState {
     OscillatorArrayState oscillatorArrayState = {0};
     ADSRState amp_env_state[MAX_VOICES] = {};
+    ADSRState filter_env_state[MAX_VOICES] = {};
+    SVFVoiceState filter_state[MAX_VOICES] = {};
 };
 
 
