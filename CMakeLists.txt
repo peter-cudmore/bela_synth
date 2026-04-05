@@ -10,6 +10,7 @@ add_executable(bass_synth
         src/main.cpp
         src/server.cpp
         src/patch.cpp
+        src/patch_bank.cpp
         src/midi_io.cpp
         src/message_dispatch.cpp
 )
