@@ -1,55 +1,69 @@
-
-/*//
-// Created by Pete on 9/09/2023.
-
-//
 #include "patch.h"
+#include "kernel/synth.h"
+#include <stdio.h>
+#include <string.h>
+#include <sys/stat.h>
 
-// midi cc change -> update patch
-// ui change      -> update patch
-
-// update patch   -> update ui
-//                -> update kernel
-
-
-
-#define STRINGIFY(x) #x
-#define TO_STRING(x) STRINGIFY(x)
-#define TO_JSON_ACCESSOR(x)  {TO_STRING(x), p.x}
-#define TO_JSON_BOUNDS(x) {TO_STRING(x), p.x.bounds()}
-
-#define FROM_JSON_ACCESSOR(x) j.at(TO_STRING(x)).get_to(p.x);
-
-void to_json(json &j, const Patch &p) {
-    j = json{
-        #define ENTRY(CC, SECTION, NAME, KLASS, VALUE) TO_JSON_ACCESSOR(SECTION##_##NAME),
-            CONTROL_TABLE
-        #undef ENTRY
-    };
+static void patch_path(uint8_t slot, char* buf) {
+    snprintf(buf, 64, "%s/patch_%03d.bin", PATCH_DIR, (int)slot);
 }
 
-void from_json(const json& j, Patch& p) {
-    #define ENTRY(CC, SECTION, NAME, KLASS, VALUE) FROM_JSON_ACCESSOR(SECTION##_##NAME)
-        CONTROL_TABLE
-    #undef ENTRY
+void ensure_patch_dir() {
+    mkdir("/root/.bass_synth", 0755);
+    mkdir(PATCH_DIR, 0755);
 }
 
-
-
-
-Patch load_from_file(std::string filename){
-    std::ifstream f(filename);
-    json data = json::parse(f);
-    Patch p = data.template get<Patch>();
-    return p;
+void init_default_patch(Patch& out) {
+    out = Patch{};
 }
 
-void save_to_file(const Patch& patch, const std::string& filename){
-
-    std::ofstream f(filename);
-    json j = patch;
-    f << std::setw(4) << j << std::endl;
-
+void apply_patch(const Patch& p) {
+#define ENTRY(CC, SECTION, PARAM, KLASS, VALUE, MIN, MAX, SCALE) {  \
+    SynthMessage msg{};                                               \
+    msg.destination = SECTION;                                        \
+    msg.parameter   = PARAM;                                          \
+    msg.channel     = 0;                                              \
+    msg.value.value_##KLASS = p.SECTION##_##PARAM;                   \
+    handle_event(msg);                                                \
+}
+    PARAMETERS
+#undef ENTRY
+    // glide_time_ms and unison_detune are applied once their message
+    // types are added to PARAMETERS.
 }
 
-*/
+bool save_patch(const Patch& patch, uint8_t slot) {
+    char path[64];
+    patch_path(slot, path);
+
+    FILE* f = fopen(path, "wb");
+    if (!f) return false;
+
+    PatchFileHeader header = { PATCH_MAGIC, PATCH_VERSION, (uint32_t)sizeof(Patch) };
+    bool ok = (fwrite(&header, sizeof(header), 1, f) == 1)
+           && (fwrite(&patch,  sizeof(Patch),  1, f) == 1);
+
+    fclose(f);
+    return ok;
+}
+
+bool load_patch(uint8_t slot, Patch& out) {
+    char path[64];
+    patch_path(slot, path);
+
+    FILE* f = fopen(path, "rb");
+    if (!f) return false;
+
+    PatchFileHeader header{};
+    bool ok = false;
+
+    if (fread(&header, sizeof(header), 1, f) == 1
+            && header.magic   == PATCH_MAGIC
+            && header.version == PATCH_VERSION
+            && header.size    == sizeof(Patch)) {
+        ok = (fread(&out, sizeof(Patch), 1, f) == 1);
+    }
+
+    fclose(f);
+    return ok;
+}

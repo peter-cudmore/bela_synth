@@ -103,4 +103,8 @@ struct Patch {
 #define ENTRY(CC, SECTION, NAME, KLASS, VALUE, MIN, MAX, SCALE) KLASS SECTION##_##NAME = VALUE;
     PARAMETERS
 #undef ENTRY
+    // Fields not covered by PARAMETERS
+    float glide_time_ms  = 0.0f;
+    float unison_detune  = 0.0f;
+    char  name[32]       = "Init";
 };
