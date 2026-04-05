@@ -78,13 +78,15 @@ void compare_set(V &current, const V& target) {
     }
 }
 
-void update_pitches(uint8_t osc) {
+// Re-pitch all active voices using current glide position.
+// Picks up any coarse/fine/unison changes in oscillatorArrayConfig.
+static void repitch_all_voices() {
     for (usize v = 0; v < MAX_VOICES; v++) {
         if (synth.state.amp_env_state[v].phase == ADSR_STATE_SILENT) continue;
-
-        uint8_t note = synth.voiceConfig.notes[v].midi_note;
-        update_frequency(note, v, osc,
+        float note = synth.state.glide_state[v].current_note;
+        update_voice_pitch(note, v,
             &synth.patchConfig.oscillatorArrayConfig,
+            &synth.patchConfig.unison_config,
             synth.voiceConfig.oscillatorVoiceConfig
         );
     }
@@ -111,12 +113,12 @@ void handle_osc_event(uint8_t osc, ParameterType p, ParameterValue v) {
             break;
         case Fine:
             compare_set_and_update(config.fine[osc],v.pct,
-                [&]() {update_pitches(osc);}
+                [&]() {repitch_all_voices();}
             );
             break;
         case Coarse:
             compare_set_and_update(config.coarse[osc],(int) v.value_int8_t,
-                [&]() {update_pitches(osc);}
+                [&]() {repitch_all_voices();}
             );
             break;
         case Mix:
@@ -186,11 +188,13 @@ void render_into(float* buffer, usize samples, usize channels) {
     }
 
     // mix all voices to output
+    const float amp_level = synth.patchConfig.amp_level;
     for (usize i = 0; i < samples; i++) {
         float out = 0.0f;
         for (usize v = 0; v < MAX_VOICES; v++) {
             out += ibuffer.samples[v * ibuffer.frames + i];
         }
+        out *= amp_level;
         for (usize c = 0; c < channels; c++) {
             *buffer++ = out;
         }
@@ -201,34 +205,59 @@ void render_into(float* buffer, usize samples, usize channels) {
 #define xstr(a) str(a)
 #define str(a) #a
 
-void handle_Osc1_Waveform(uint8_t channel, WaveformEnum waveform) {
-
+void handle_Osc1_Waveform(uint8_t, WaveformEnum waveform) {
+    synth.patchConfig.oscillatorArrayConfig.kind[0] = waveform;
 }
-void handle_Osc2_Waveform(uint8_t channel, WaveformEnum waveform) {
-
+void handle_Osc2_Waveform(uint8_t, WaveformEnum waveform) {
+    synth.patchConfig.oscillatorArrayConfig.kind[1] = waveform;
 }
-
-void handle_Osc3_Waveform(uint8_t channel, WaveformEnum waveform){
-
+void handle_Osc3_Waveform(uint8_t, WaveformEnum waveform) {
+    synth.patchConfig.oscillatorArrayConfig.kind[2] = waveform;
 }
 
 void handle_Filter_Mode(uint8_t, FilterModeEnum mode) {
     synth.patchConfig.filter_config.mode = mode;
 }
-void handle_Osc1_Coarse(uint8_t, int8_t){}
-void handle_Osc1_Fine(uint8_t, int8_t){}
-void handle_Osc1_Gain(uint8_t, int8_t){}
-void handle_Osc2_Coarse(uint8_t, int8_t){}
-void handle_Osc2_Fine(uint8_t, int8_t){}
-void handle_Osc2_Gain(uint8_t, int8_t){}
-void handle_Osc3_Coarse(uint8_t, int8_t){}
-void handle_Osc3_Fine(uint8_t, int8_t){}
-void handle_Osc3_Gain(uint8_t, int8_t){}
-void handle_Filter_Resonance(uint8_t, uint8_t res) {
-    synth.patchConfig.filter_config.resonance = res * (1.0f / 255.0f);
+void handle_Osc1_Coarse(uint8_t, int8_t semitones) {
+    synth.patchConfig.oscillatorArrayConfig.coarse[0] = (int)semitones;
+    repitch_all_voices();
+}
+void handle_Osc1_Fine(uint8_t, int8_t cents) {
+    synth.patchConfig.oscillatorArrayConfig.fine[0] = (float)cents / 100.0f;
+    repitch_all_voices();
+}
+void handle_Osc1_Gain(uint8_t, float level) {
+    synth.patchConfig.oscillatorArrayConfig.mix[0] = level;
+}
+void handle_Osc2_Coarse(uint8_t, int8_t semitones) {
+    synth.patchConfig.oscillatorArrayConfig.coarse[1] = (int)semitones;
+    repitch_all_voices();
+}
+void handle_Osc2_Fine(uint8_t, int8_t cents) {
+    synth.patchConfig.oscillatorArrayConfig.fine[1] = (float)cents / 100.0f;
+    repitch_all_voices();
+}
+void handle_Osc2_Gain(uint8_t, float level) {
+    synth.patchConfig.oscillatorArrayConfig.mix[1] = level;
+}
+void handle_Osc3_Coarse(uint8_t, int8_t semitones) {
+    synth.patchConfig.oscillatorArrayConfig.coarse[2] = (int)semitones;
+    repitch_all_voices();
+}
+void handle_Osc3_Fine(uint8_t, int8_t cents) {
+    synth.patchConfig.oscillatorArrayConfig.fine[2] = (float)cents / 100.0f;
+    repitch_all_voices();
+}
+void handle_Osc3_Gain(uint8_t, float level) {
+    synth.patchConfig.oscillatorArrayConfig.mix[2] = level;
+}
+void handle_Filter_Resonance(uint8_t, float res) {
+    synth.patchConfig.filter_config.resonance = res;
     update_svf_coeffs(&synth.patchConfig.filter_config, synth.patchConfig.filter_config.cutoff);
 }
-void handle_Amp_Gain(uint8_t, int8_t){}
+void handle_Amp_Gain(uint8_t, float level) {
+    synth.patchConfig.amp_level = level;
+}
 void handle_Filter_Cutoff(uint8_t, float cutoff) {
     synth.patchConfig.filter_config.cutoff = cutoff;
     update_svf_coeffs(&synth.patchConfig.filter_config, cutoff);
@@ -239,19 +268,33 @@ void handle_Filter_Attack(uint8_t, float ms) {
 void handle_Filter_Decay(uint8_t, float ms) {
     synth.patchConfig.filter_config.env_config.decay = ms;
 }
-void handle_Filter_Sustain(uint8_t, float pct) {
-    synth.patchConfig.filter_config.env_config.sustain = pct * 0.01f;
+void handle_Filter_Sustain(uint8_t, float sustain) {
+    synth.patchConfig.filter_config.env_config.sustain = sustain;
 }
 void handle_Filter_Release(uint8_t, float ms) {
     synth.patchConfig.filter_config.env_config.release = ms;
 }
-void handle_Filter_Emphasis(uint8_t, float pct) {
-    synth.patchConfig.filter_config.env_amount = pct * 0.01f;
+void handle_Filter_Emphasis(uint8_t, float amount) {
+    synth.patchConfig.filter_config.env_amount = amount;
 }
-void handle_Amp_Attack(uint8_t, float){}
-void handle_Amp_Decay(uint8_t, float){}
-void handle_Amp_Sustain(uint8_t, float){}
-void handle_Amp_Release(uint8_t, float){}
+void handle_Amp_Attack(uint8_t, float ms) {
+    synth.patchConfig.amp_config.attack = ms;
+}
+void handle_Amp_Decay(uint8_t, float ms) {
+    synth.patchConfig.amp_config.decay = ms;
+}
+void handle_Amp_Sustain(uint8_t, float sustain) {
+    synth.patchConfig.amp_config.sustain = sustain;
+}
+void handle_Amp_Release(uint8_t, float ms) {
+    synth.patchConfig.amp_config.release = ms;
+}
+void handle_Glide_GlideTime(uint8_t, float ms) {
+    synth.patchConfig.glide_config.time_ms = ms;
+}
+void handle_Unison_UnisonDetune(uint8_t, float detune) {
+    synth.patchConfig.unison_config.detune = detune;
+}
 
 void handle_event(const SynthMessage &msg) {
 

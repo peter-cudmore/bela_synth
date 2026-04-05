@@ -18,6 +18,7 @@ struct PatchConfig {
     SVFConfig filter_config = {};
     GlideConfig glide_config = {};
     UnisonConfig unison_config = {};
+    float amp_level = 0.8f;
 };
 
 // Per voice config for synth

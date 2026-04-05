@@ -16,6 +16,8 @@ enum Section : uint8_t {
     Osc3,
     Filter,
     Amp,
+    Glide,
+    Unison,
     N_SECTIONS
 };
 
@@ -43,7 +45,9 @@ enum ParameterType : uint8_t {
     Attack,
     Decay,
     Sustain,
-    Release
+    Release,
+    GlideTime,
+    UnisonDetune
 };
 
 union ParameterValue {
@@ -67,44 +71,41 @@ struct SynthMessage {
     // 8 bit padding.
     ParameterValue value;
 };
-//     ENTRY(61,   Osc1,    pulsewidth,  Percent,      50.0)
-//    ENTRY(62,   Osc2,    pulsewidth,  Percent,      50.0)
-//     ENTRY(63,   Osc3,    pulsewidth,  Percent,      50.0)      \
-//       CC     Section  Param      Type     Defaut     Min     Max     Scale
+
+//       CC     Section  Param         Type           Default  Min      Max       Scale
 #define PARAMETERS \
-    ENTRY(30,   Osc1,    Waveform,  WaveformEnum,  SAW,    SAW,    SIN,     SCALE_STEP) \
-    ENTRY(31,   Osc2,    Waveform,  WaveformEnum,  SAW,    SAW,    SIN,    SCALE_STEP)  \
-    ENTRY(32,   Osc3,    Waveform,  WaveformEnum,  SAW,     SAW,    SIN, SCALE_STEP)     \
-    ENTRY(44,   Filter,  Mode,      FilterModeEnum,   LP, LP, HP, SCALE_STEP)   \
-    ENTRY(33,   Osc1,    Coarse,    int8_t,    0,    -24,    24,     SCALE_STEP) \
-    ENTRY(51,   Osc1,    Fine,      int8_t,    0,     -50,    50,      SCALE_STEP)  \
-    ENTRY(52,   Osc1,    Gain,      int8_t,    0,    INT8_MIN,     6,      SCALE_DB)   \
-    ENTRY(34,   Osc2,    Coarse,    int8_t,    0,    -24,    24, SCALE_STEP)     \
-    ENTRY(53,   Osc2,    Fine,      int8_t,    0,    -50,    50, SCALE_STEP)         \
-    ENTRY(54,   Osc2,    Gain,      int8_t,    0,     INT8_MIN,   6, SCALE_DB)         \
-    ENTRY(35,   Osc3,    Coarse,    int8_t,    0,  -24, 24, SCALE_Lin)       \
-    ENTRY(55,   Osc3,    Fine,      int8_t,    0,  -50,   50, SCALE_STEP)         \
-    ENTRY(56,   Osc3,    Gain,      int8_t,    0,     INT8_MIN,   6, SCALE_DB)         \
-    ENTRY(71,   Filter,  Resonance,      uint8_t,   0,      0,  255,    SCALE_PCT)      \
-    ENTRY(57,   Amp,     Gain,      int8_t,  0,     INT8_MIN, 6, SCALE_D)          \
-    ENTRY(74,   Filter,  Cutoff,    float,   1000.0, 20.0, 20000.0,   SCALE_FreqExp)    \
-    ENTRY(38,   Filter,  Attack,    float,   50.0,   20.0, 2000.0, SCALE_LogTime)         \
-    ENTRY(39,   Filter,  Decay,     float,   50.0,   20.0, 2000.0, SCALE_LogTime)         \
-    ENTRY(40,   Filter,  Sustain,   float,   20.0, 0.0, 100.0, SCALE_Lin)      \
-    ENTRY(41,   Filter,  Release,   float,   50.0,   20.0, 2000.0, SCALE_LogTime)         \
-    ENTRY(43,   Filter,  Emphasis,  float,   20.0, 0.0, 100.0, SCALE_Lin)      \
-    ENTRY(73,   Amp,     Attack,    float,   50.0,   20.0, 2000.0, SCALE_LogTime)         \
-    ENTRY(36,   Amp,     Decay,     float,   50.0,   20.0, 2000.0, SCALE_LogTime)         \
-    ENTRY(37,   Amp,     Sustain,   float,   20.0, 0.0, 100.0, SCALE_Lin)      \
-    ENTRY(72,   Amp,     Release,   float,   50.0,   20.0, 2000.0, SCALE_LogTime)
+    ENTRY(30,   Osc1,    Waveform,     WaveformEnum,  SAW,     SAW,     SIN,      SCALE_STEP)    \
+    ENTRY(31,   Osc2,    Waveform,     WaveformEnum,  SAW,     SAW,     SIN,      SCALE_STEP)    \
+    ENTRY(32,   Osc3,    Waveform,     WaveformEnum,  SAW,     SAW,     SIN,      SCALE_STEP)    \
+    ENTRY(44,   Filter,  Mode,         FilterModeEnum, LP,     LP,      HP,       SCALE_STEP)    \
+    ENTRY(33,   Osc1,    Coarse,       int8_t,        0,       -24,     24,       SCALE_STEP)    \
+    ENTRY(51,   Osc1,    Fine,         int8_t,        0,       -100,    100,      SCALE_STEP)    \
+    ENTRY(52,   Osc1,    Gain,         float,         1.0f,    0.0f,    1.0f,     SCALE_Lin)     \
+    ENTRY(34,   Osc2,    Coarse,       int8_t,        0,       -24,     24,       SCALE_STEP)    \
+    ENTRY(53,   Osc2,    Fine,         int8_t,        0,       -100,    100,      SCALE_STEP)    \
+    ENTRY(54,   Osc2,    Gain,         float,         0.0f,    0.0f,    1.0f,     SCALE_Lin)     \
+    ENTRY(35,   Osc3,    Coarse,       int8_t,        0,       -24,     24,       SCALE_STEP)    \
+    ENTRY(55,   Osc3,    Fine,         int8_t,        0,       -100,    100,      SCALE_STEP)    \
+    ENTRY(56,   Osc3,    Gain,         float,         0.0f,    0.0f,    1.0f,     SCALE_Lin)     \
+    ENTRY(71,   Filter,  Resonance,    float,         0.3f,    0.0f,    1.0f,     SCALE_Lin)     \
+    ENTRY(57,   Amp,     Gain,         float,         0.8f,    0.0f,    1.0f,     SCALE_Lin)     \
+    ENTRY(74,   Filter,  Cutoff,       float,         2000.0f, 20.0f,   20000.0f, SCALE_FreqExp) \
+    ENTRY(38,   Filter,  Attack,       float,         10.0f,   1.0f,    2000.0f,  SCALE_LogTime) \
+    ENTRY(39,   Filter,  Decay,        float,         200.0f,  1.0f,    2000.0f,  SCALE_LogTime) \
+    ENTRY(40,   Filter,  Sustain,      float,         0.7f,    0.0f,    1.0f,     SCALE_Lin)     \
+    ENTRY(41,   Filter,  Release,      float,         300.0f,  1.0f,    2000.0f,  SCALE_LogTime) \
+    ENTRY(43,   Filter,  Emphasis,     float,         0.5f,    0.0f,    1.0f,     SCALE_Lin)     \
+    ENTRY(73,   Amp,     Attack,       float,         10.0f,   1.0f,    2000.0f,  SCALE_LogTime) \
+    ENTRY(36,   Amp,     Decay,        float,         200.0f,  1.0f,    2000.0f,  SCALE_LogTime) \
+    ENTRY(37,   Amp,     Sustain,      float,         0.7f,    0.0f,    1.0f,     SCALE_Lin)     \
+    ENTRY(72,   Amp,     Release,      float,         300.0f,  1.0f,    2000.0f,  SCALE_LogTime) \
+    ENTRY(76,   Glide,   GlideTime,    float,         0.0f,    0.0f,    2000.0f,  SCALE_LogTime) \
+    ENTRY(77,   Unison,  UnisonDetune, float,         10.0f,   0.0f,    100.0f,   SCALE_Lin)
 
 
 struct Patch {
 #define ENTRY(CC, SECTION, NAME, KLASS, VALUE, MIN, MAX, SCALE) KLASS SECTION##_##NAME = VALUE;
     PARAMETERS
 #undef ENTRY
-    // Fields not covered by PARAMETERS
-    float glide_time_ms  = 0.0f;
-    float unison_detune  = 0.0f;
-    char  name[32]       = "Init";
+    char name[32] = "Init";
 };

@@ -28,8 +28,6 @@ void apply_patch(const Patch& p) {
 }
     PARAMETERS
 #undef ENTRY
-    // glide_time_ms and unison_detune are applied once their message
-    // types are added to PARAMETERS.
 }
 
 bool save_patch(const Patch& patch, uint8_t slot) {
