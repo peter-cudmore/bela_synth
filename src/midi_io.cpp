@@ -1,6 +1,9 @@
 #include "midi_io.h"
+#include "patch_bank.h"
 #include <messages.hpp>
 #include "../external/include/libraries/Midi/Midi.h"
+
+extern PatchBank patch_bank;
 
 // --- CC lookup table --------------------------------------------------------
 
@@ -105,6 +108,8 @@ void midiMessageCallback(MidiChannelMessage message, void* arg) {
         case kmmPitchBend:
         case kmmPolyphonicKeyPressure:
         case kmmProgramChange:
+            select_patch(patch_bank, message.getDataByte(0));
+            break;
         case kmmChannelPressure:
         case kmmSystem:
         case kmmNone:
@@ -119,7 +124,7 @@ bool MidiInterface::setup() {
     midi.enableParser(true);
     midi.getParser()->setCallback(midiMessageCallback, (void*)midi_port);
 
-    if (queue.setup("/bela/midi_in", sizeof(SynthMessage), 24, false, false) < 0) {
+    if (queue.setup("/bela/midi_in", sizeof(SynthMessage), 64, false, false) < 0) {
         fprintf(stderr, "Error: unable to initialise midi queue\n");
         return false;
     }

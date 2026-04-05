@@ -1,5 +1,5 @@
 #include "patch.h"
-#include "kernel/synth.h"
+#include "midi_io.h"
 #include <stdio.h>
 #include <string.h>
 #include <sys/stat.h>
@@ -24,7 +24,7 @@ void apply_patch(const Patch& p) {
     msg.parameter   = PARAM;                                          \
     msg.channel     = 0;                                              \
     msg.value.value_##KLASS = p.SECTION##_##PARAM;                   \
-    handle_event(msg);                                                \
+    midiInterface.send(msg);                                          \
 }
     PARAMETERS
 #undef ENTRY
