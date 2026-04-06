@@ -107,6 +107,7 @@ char* patch_to_json(const Patch& p) {
     cJSON_AddItemToObject(root, "unison", unison);
 
     cJSON* filter = cJSON_CreateObject();
+    cJSON_AddStringToObject(filter, "mode",      p.Filter_Mode == HP ? "hp" : "lp");
     cJSON_AddNumberToObject(filter, "cutoff",    (double)p.Filter_Cutoff);
     cJSON_AddNumberToObject(filter, "resonance", (double)p.Filter_Resonance);
     cJSON_AddItemToObject(filter, "env",
@@ -205,6 +206,8 @@ bool json_to_patch(const char* json, Patch& p) {
 
     cJSON* filter = cJSON_GetObjectItemCaseSensitive(root, "filter");
     if (filter && cJSON_IsObject(filter)) {
+        const char* mode = get_str(filter, "mode");
+        if (mode) p.Filter_Mode = (strcmp(mode, "hp") == 0) ? HP : LP;
         p.Filter_Cutoff    = clampf((float)get_num(filter, "cutoff",    p.Filter_Cutoff),    20.0f, 20000.0f);
         p.Filter_Resonance = clampf((float)get_num(filter, "resonance", p.Filter_Resonance), 0.0f,  1.0f);
         p.Filter_Emphasis  = clampf((float)get_num(filter, "envAmount", p.Filter_Emphasis),  0.0f,  1.0f);
