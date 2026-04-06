@@ -15,7 +15,10 @@ export interface EnvParams {
   release: number  // seconds
 }
 
+export type FilterMode = 'lp' | 'hp'
+
 export interface FilterParams {
+  mode: FilterMode
   cutoff: number      // Hz
   resonance: number   // 0.0–1.0
   env: EnvParams
@@ -121,6 +124,7 @@ export const DEFAULT_PATCH: Patch = {
   ],
   unison: { detune: 10 },
   filter: {
+    mode: 'lp',
     cutoff: 2000,
     resonance: 0.3,
     env: { ...DEFAULT_ENV },

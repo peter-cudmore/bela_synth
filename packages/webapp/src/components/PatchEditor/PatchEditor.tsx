@@ -49,7 +49,7 @@ export default function PatchEditor() {
       {/* Panels */}
       <OscillatorPanel />
 
-      <div className="grid grid-cols-2 gap-4">
+      <div className="flex gap-4 flex-wrap">
         <FilterPanel />
         <AmpPanel />
       </div>

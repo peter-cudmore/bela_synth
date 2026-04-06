@@ -19,26 +19,25 @@ export default function OscillatorPanel() {
 
   return (
     <Panel title="Oscillators">
-      <div className="flex gap-4 items-start">
+      <div className="flex gap-3 items-start">
         {([0, 1, 2] as const).map((i) => {
           const osc = editingPatch.oscillators[i]
           return (
-            <div key={i} className="flex-1 flex flex-col gap-2 items-center">
-              <span className="text-xs text-gray-500">OSC {i + 1}</span>
+            <div key={i} className="w-36 shrink-0 flex flex-col gap-2 items-center bg-gray-900/50 border border-gray-700 rounded p-2">
+              <span className="text-xs text-gray-500 self-start">OSC {i + 1}</span>
               <WaveformSelect value={osc.waveform} onChange={(v) => updateOsc(i, { waveform: v })} />
-              <div className="flex gap-2 flex-wrap justify-center">
-                <Knob value={osc.level}  min={0}   max={1}   label="Level" onChange={(v) => updateOsc(i, { level: v })}  decimals={2} />
-                <Knob value={osc.octave} min={-2}  max={2}   label="Oct"   onChange={(v) => updateOsc(i, { octave: Math.round(v) })} decimals={0} />
-                <Knob value={osc.semi}   min={-12} max={12}  label="Semi"  onChange={(v) => updateOsc(i, { semi: Math.round(v) })}   decimals={0} />
-                <Knob value={osc.fine}   min={-100} max={100} label="Fine" onChange={(v) => updateOsc(i, { fine: v })}   decimals={0} unit="¢" />
+              <div className="grid grid-cols-2 gap-2 justify-items-center">
+                <Knob value={osc.level}  min={0}    max={1}   label="Level" onChange={(v) => updateOsc(i, { level: v })}                    decimals={2} />
+                <Knob value={osc.octave} min={-2}   max={2}   label="Oct"   onChange={(v) => updateOsc(i, { octave: Math.round(v) })}        decimals={0} />
+                <Knob value={osc.semi}   min={-12}  max={12}  label="Semi"  onChange={(v) => updateOsc(i, { semi: Math.round(v) })}          decimals={0} />
+                <Knob value={osc.fine}   min={-100} max={100} label="Fine"  onChange={(v) => updateOsc(i, { fine: Math.round(v) })} decimals={0} unit="¢" />
               </div>
             </div>
           )
         })}
 
-        {/* Unison */}
-        <div className="flex flex-col gap-2 items-center border-l border-gray-700 pl-4">
-          <span className="text-xs text-gray-500">UNISON</span>
+        <div className="w-24 shrink-0 flex flex-col gap-2 items-center bg-gray-900/50 border border-gray-700 rounded p-2">
+          <span className="text-xs text-gray-500 self-start">UNISON</span>
           <Knob
             value={editingPatch.unison.detune}
             min={0} max={100}
