@@ -23,8 +23,7 @@ MidiInterface midiInterface;
 bool setup(BelaContext* context, void* userData){
     sample_time = 1.0 / context->audioSampleRate;
     sample_rate = context->audioSampleRate;
-
-    // on_adsr_changed();
+    
     return midiInterface.setup();
 }
 
@@ -41,7 +40,7 @@ void render(BelaContext* context, void* userData){
     }
 
     render_into(context->audioOut, context->audioFrames, context->audioOutChannels);
-    
+
 }
 
 
@@ -49,30 +48,24 @@ void cleanup(BelaContext* context, void* userData){
 
 }
 
-int synth_engine_start() {
+static BelaInitSettings g_settings;
 
-    //    patch = load_from_file("patch.json");
-
-    // Set default settings
-    BelaInitSettings settings;// Standard audio settings
-    Bela_defaultSettings(&settings);
-
-    // you must have defined these function pointers somewhere and assign them to `settings` here.
-    // only `settings.render` is required.
-    settings.setup = setup;
-    settings.render = render;
-    settings.cleanup = cleanup;
-    settings.interleave = 1;
-    // Initialise the PRU audio device
-    if (Bela_initAudio(&settings, nullptr) != 0) {
+int synth_engine_init() {
+    Bela_defaultSettings(&g_settings);
+    g_settings.setup = setup;
+    g_settings.render = render;
+    g_settings.cleanup = cleanup;
+    g_settings.interleave = 1;
+    if (Bela_initAudio(&g_settings, nullptr) != 0) {
         fprintf(stderr, "Error: unable to initialise audio");
         return -1;
     }
+    return 0;
+}
 
-    // Start the audio device running
+int synth_engine_start() {
     if (Bela_startAudio()) {
         fprintf(stderr, "Error: unable to start real-time audio");
-        // Stop the audio device
         synth_engine_stop();
         return -1;
     }

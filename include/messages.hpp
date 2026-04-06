@@ -77,7 +77,7 @@ struct SynthMessage {
     ENTRY(30,   Osc1,    Waveform,     WaveformEnum,  SAW,     SAW,     SIN,      SCALE_STEP)    \
     ENTRY(31,   Osc2,    Waveform,     WaveformEnum,  SAW,     SAW,     SIN,      SCALE_STEP)    \
     ENTRY(32,   Osc3,    Waveform,     WaveformEnum,  SAW,     SAW,     SIN,      SCALE_STEP)    \
-    ENTRY(44,   Filter,  Mode,         FilterModeEnum, LP,     LP,      HP,       SCALE_STEP)    \
+    ENTRY(44,   Filter,  Mode,         FilterModeEnum, LP,     HP,      LP,       SCALE_STEP)    \
     ENTRY(33,   Osc1,    Coarse,       int8_t,        0,       -24,     24,       SCALE_STEP)    \
     ENTRY(51,   Osc1,    Fine,         int8_t,        0,       -100,    100,      SCALE_STEP)    \
     ENTRY(52,   Osc1,    Gain,         float,         1.0f,    0.0f,    1.0f,     SCALE_Lin)     \

@@ -143,12 +143,18 @@ static void handle_patch_params(const httplib::Request& req, httplib::Response& 
 
 // ---------- entry point -------------------------------------------------------
 
-void run_server() {
+static httplib::Server svr;
+
+void server_init() {
     load_all_patches(patch_bank);
     live_patch = patch_bank.patches[patch_bank.current];
+}
 
-    httplib::Server svr;
+void stop_server() {
+    svr.stop();
+}
 
+void run_server() {
     // Preflight CORS for all routes
     svr.Options(".*", [](const httplib::Request&, httplib::Response& res) {
         set_cors(res);
