@@ -25,7 +25,7 @@ export default function FilterPanel() {
             <Knob value={filter.cutoff}    min={20} max={20000} label="Cutoff" scale="log" onChange={(v) => set({ cutoff: v })} decimals={0} unit="Hz" />
           </div>
           <div className="flex flex-col items-center">
-            <div className="h-[44px] flex items-end pb-1">
+            <div className="h-[44px] flex items-center">
               <div className="flex gap-0.5">
                 {MODES.map((m) => (
                   <button
