@@ -39,10 +39,12 @@
 
 #include <messages.hpp>
 
+struct AppContext;  // forward declaration
+
 struct MidiInterface {
     Midi midi;
     DataFifo queue;
-    bool setup();
+    bool setup(const char* port, AppContext* ctx);
     bool read_rt(SynthMessage& msg);
     bool send(const SynthMessage& msg);
 };

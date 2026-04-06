@@ -9,7 +9,7 @@
 #include "constants.h"
 
 #include "../midi_io.h"
-#include "../patch.h"
+#include "../app_context.h"
 #include "rt_main.h"
 #include <messages.hpp>
 
@@ -23,8 +23,9 @@ MidiInterface midiInterface;
 bool setup(BelaContext* context, void* userData){
     sample_time = 1.0 / context->audioSampleRate;
     sample_rate = context->audioSampleRate;
-    
-    return midiInterface.setup();
+
+    AppContext* ctx = static_cast<AppContext*>(userData);
+    return midiInterface.setup(ctx->config.midi_port, ctx);
 }
 
 
@@ -50,13 +51,13 @@ void cleanup(BelaContext* context, void* userData){
 
 static BelaInitSettings g_settings;
 
-int synth_engine_init() {
+int synth_engine_init(AppContext* ctx) {
     Bela_defaultSettings(&g_settings);
     g_settings.setup = setup;
     g_settings.render = render;
     g_settings.cleanup = cleanup;
     g_settings.interleave = 1;
-    if (Bela_initAudio(&g_settings, nullptr) != 0) {
+    if (Bela_initAudio(&g_settings, ctx) != 0) {
         fprintf(stderr, "Error: unable to initialise audio");
         return -1;
     }

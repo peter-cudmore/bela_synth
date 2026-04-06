@@ -8,6 +8,7 @@ file(GLOB SOURCES
 add_executable(bass_synth
         ${SOURCES}
         src/main.cpp
+        src/config.cpp
         src/server.cpp
         src/patch.cpp
         src/patch_bank.cpp

@@ -2,7 +2,6 @@
 #include <messages.hpp>
 #include <stdint.h>
 
-#define PATCH_DIR     "/root/.bass_synth/patches"
 #define MAX_PATCHES   128
 #define PATCH_MAGIC   0x42535900u
 #define PATCH_VERSION 1u
@@ -21,10 +20,10 @@ void apply_patch(const Patch& patch);
 
 // Load patch from slot file. Returns false if file is missing or header is invalid.
 // out is not modified on failure.
-bool load_patch(uint8_t slot, Patch& out);
+bool load_patch(uint8_t slot, Patch& out, const char* patches_dir);
 
 // Write patch to slot file. Returns false on I/O error.
-bool save_patch(const Patch& patch, uint8_t slot);
+bool save_patch(const Patch& patch, uint8_t slot, const char* patches_dir);
 
-// Create PATCH_DIR (and its parent) if they don't already exist.
-void ensure_patch_dir();
+// Create patches_dir (and its immediate parent) if they don't already exist.
+void ensure_patch_dir(const char* patches_dir);

@@ -1,15 +1,11 @@
 #include "midi_io.h"
-#include "patch_bank.h"
+#include "app_context.h"
 #include "server.h"
 #include <messages.hpp>
 #include "../external/include/libraries/Midi/Midi.h"
 
-extern PatchBank patch_bank;
-
 // --- CC lookup table --------------------------------------------------------
 
-// Map each KLASS name used in PARAMETERS to a small integer tag so we can
-// set the right union field at runtime without templates or virtual dispatch.
 #define KLASS_TAG_float          0
 #define KLASS_TAG_int8_t         1
 #define KLASS_TAG_uint8_t        2
@@ -39,9 +35,6 @@ static const uint8_t CC_TABLE_LEN = sizeof(cc_table) / sizeof(cc_table[0]);
 #define MIDI_BUFFER_SIZE 512
 
 extern MidiInterface midiInterface;
-
-const char* midi_port = "hw:1,0,0";
-
 
 static void on_note_event(uint8_t channel, midi_byte_t note, midi_byte_t velocity) {
     ParameterValue event = {0};
@@ -96,6 +89,8 @@ static void on_cc_event(uint8_t channel, uint8_t cc, uint8_t value) {
 
 
 void midiMessageCallback(MidiChannelMessage message, void* arg) {
+    AppContext* ctx = static_cast<AppContext*>(arg);
+
     switch (message.getType()) {
         case kmmNoteOff:
             on_note_event(message.getChannel(), message.getDataByte(0), 0);
@@ -110,9 +105,10 @@ void midiMessageCallback(MidiChannelMessage message, void* arg) {
         case kmmPolyphonicKeyPressure:
             break;
         case kmmProgramChange:
-            if (select_patch(patch_bank, message.getDataByte(0)))
-                server_notify_patch_change(patch_bank.patches[patch_bank.current],
-                                           patch_bank.current);
+            if (select_patch(ctx->patch_bank, message.getDataByte(0)))
+                server_notify_patch_change(ctx,
+                                           ctx->patch_bank.patches[ctx->patch_bank.current],
+                                           ctx->patch_bank.current);
             break;
         case kmmChannelPressure:
         case kmmSystem:
@@ -123,10 +119,10 @@ void midiMessageCallback(MidiChannelMessage message, void* arg) {
 }
 
 
-bool MidiInterface::setup() {
-    midi.readFrom(midi_port);
+bool MidiInterface::setup(const char* port, AppContext* ctx) {
+    midi.readFrom(port);
     midi.enableParser(true);
-    midi.getParser()->setCallback(midiMessageCallback, (void*)midi_port);
+    midi.getParser()->setCallback(midiMessageCallback, static_cast<void*>(ctx));
 
     if (queue.setup("/bela/midi_in", sizeof(SynthMessage), 64, false, false) < 0) {
         fprintf(stderr, "Error: unable to initialise midi queue\n");

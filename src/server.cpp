@@ -11,17 +11,14 @@
 #include <stdlib.h>
 #include <algorithm>
 #include <condition_variable>
+#include <glob.h>
 #include <memory>
 #include <mutex>
 #include <string>
 #include <vector>
 
-extern Patch patch;
-
-PatchBank patch_bank;
-
-// Mirrors the state last sent to the synth — updated on load and live param changes.
-static Patch live_patch;
+// Set once in server_init(); accessed by all HTTP handlers and SSE helpers.
+static AppContext* s_ctx = nullptr;
 
 // ---------- helpers -----------------------------------------------------------
 
@@ -40,10 +37,9 @@ static void set_cors(httplib::Response& res) {
 static void handle_list_patches(const httplib::Request&, httplib::Response& res) {
     set_cors(res);
 
-    // Use cJSON to build the slot list
     cJSON* arr = cJSON_CreateArray();
     for (int i = 0; i < MAX_PATCHES; i++) {
-        const Patch& p = patch_bank.patches[i];
+        const Patch& p = s_ctx->patch_bank.patches[i];
         bool occupied = (p.name[0] != '\0');
         cJSON* slot = cJSON_CreateObject();
         cJSON_AddNumberToObject(slot, "id",       (double)i);
@@ -77,7 +73,7 @@ static void handle_get_patch(const httplib::Request& req, httplib::Response& res
     int id = parse_id(req);
     if (id < 0) { res.status = 400; json_response(res, "{\"error\":\"invalid id\"}"); return; }
 
-    char* json = patch_to_json(patch_bank.patches[id]);
+    char* json = patch_to_json(s_ctx->patch_bank.patches[id]);
     if (!json) { res.status = 500; return; }
     json_response(res, json);
     patch_json_free(json);
@@ -88,12 +84,12 @@ static void handle_put_patch(const httplib::Request& req, httplib::Response& res
     int id = parse_id(req);
     if (id < 0) { res.status = 400; json_response(res, "{\"error\":\"invalid id\"}"); return; }
 
-    Patch p = patch_bank.patches[id];
+    Patch p = s_ctx->patch_bank.patches[id];
     if (!json_to_patch(req.body.c_str(), p)) {
         res.status = 400; json_response(res, "{\"error\":\"invalid json\"}"); return;
     }
-    patch_bank.patches[id] = p;
-    save_patch(p, (uint8_t)id);
+    s_ctx->patch_bank.patches[id] = p;
+    save_patch(p, (uint8_t)id, s_ctx->config.patches_dir);
     json_response(res, "{\"ok\":true}");
 }
 
@@ -102,8 +98,8 @@ static void handle_delete_patch(const httplib::Request& req, httplib::Response& 
     int id = parse_id(req);
     if (id < 0) { res.status = 400; json_response(res, "{\"error\":\"invalid id\"}"); return; }
 
-    init_default_patch(patch_bank.patches[id]);
-    patch_bank.patches[id].name[0] = '\0';
+    init_default_patch(s_ctx->patch_bank.patches[id]);
+    s_ctx->patch_bank.patches[id].name[0] = '\0';
     json_response(res, "{\"ok\":true}");
 }
 
@@ -112,11 +108,11 @@ static void handle_load_patch(const httplib::Request& req, httplib::Response& re
     int id = parse_id(req);
     if (id < 0) { res.status = 400; json_response(res, "{\"error\":\"invalid id\"}"); return; }
 
-    if (!select_patch(patch_bank, (uint8_t)id)) {
+    if (!select_patch(s_ctx->patch_bank, (uint8_t)id)) {
         res.status = 404; json_response(res, "{\"error\":\"not found\"}"); return;
     }
-    live_patch = patch_bank.patches[id];
-    char* json = patch_to_json(live_patch);
+    s_ctx->live_patch = s_ctx->patch_bank.patches[id];
+    char* json = patch_to_json(s_ctx->live_patch);
     if (!json) { res.status = 500; return; }
     json_response(res, json);
     patch_json_free(json);
@@ -126,7 +122,7 @@ static void handle_load_patch(const httplib::Request& req, httplib::Response& re
 
 static void handle_get_params(const httplib::Request&, httplib::Response& res) {
     set_cors(res);
-    char* json = patch_to_json(live_patch);
+    char* json = patch_to_json(s_ctx->live_patch);
     if (!json) { res.status = 500; return; }
     json_response(res, json);
     patch_json_free(json);
@@ -134,17 +130,99 @@ static void handle_get_params(const httplib::Request&, httplib::Response& res) {
 
 static void handle_patch_params(const httplib::Request& req, httplib::Response& res) {
     set_cors(res);
-    Patch updated = live_patch;
+    Patch updated = s_ctx->live_patch;
     if (!json_to_patch(req.body.c_str(), updated)) {
         res.status = 400; json_response(res, "{\"error\":\"invalid json\"}"); return;
     }
-    live_patch = updated;
-    apply_patch(live_patch);
+    s_ctx->live_patch = updated;
+    apply_patch(s_ctx->live_patch);
 
-    char* json = patch_to_json(live_patch);
+    char* json = patch_to_json(s_ctx->live_patch);
     if (!json) { res.status = 500; return; }
     json_response(res, json);
     patch_json_free(json);
+}
+
+// ---------- config ------------------------------------------------------------
+
+static void handle_get_config(const httplib::Request&, httplib::Response& res) {
+    set_cors(res);
+    cJSON* root = cJSON_CreateObject();
+    cJSON_AddStringToObject(root, "midi_port",   s_ctx->config.midi_port);
+    cJSON_AddStringToObject(root, "patches_dir", s_ctx->config.patches_dir);
+    char* json = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (json) { json_response(res, json); cJSON_free(json); }
+    else res.status = 500;
+}
+
+static void handle_put_config(const httplib::Request& req, httplib::Response& res) {
+    set_cors(res);
+    cJSON* body = cJSON_Parse(req.body.c_str());
+    if (!body) { res.status = 400; json_response(res, "{\"error\":\"invalid json\"}"); return; }
+
+    cJSON* v;
+    v = cJSON_GetObjectItemCaseSensitive(body, "midi_port");
+    if (cJSON_IsString(v) && v->valuestring)
+        strncpy(s_ctx->config.midi_port, v->valuestring, sizeof(s_ctx->config.midi_port) - 1);
+
+    v = cJSON_GetObjectItemCaseSensitive(body, "patches_dir");
+    if (cJSON_IsString(v) && v->valuestring)
+        strncpy(s_ctx->config.patches_dir, v->valuestring, sizeof(s_ctx->config.patches_dir) - 1);
+
+    cJSON_Delete(body);
+
+    config_save(s_ctx->config, CONFIG_PATH);
+    json_response(res, "{\"ok\":true}");
+}
+
+// ---------- MIDI port listing -------------------------------------------------
+
+static void handle_list_midi_ports(const httplib::Request&, httplib::Response& res) {
+    set_cors(res);
+    cJSON* arr = cJSON_CreateArray();
+
+    glob_t g;
+    if (glob("/dev/snd/midiC*D*", 0, nullptr, &g) == 0) {
+        for (size_t i = 0; i < g.gl_pathc; i++) {
+            const char* path = g.gl_pathv[i];
+            int card = -1, dev = -1;
+            if (sscanf(path, "/dev/snd/midiC%dD%d", &card, &dev) == 2 && card >= 0) {
+                // Try to read a human-friendly card name from procfs.
+                char name_path[64];
+                snprintf(name_path, sizeof(name_path), "/proc/asound/card%d/id", card);
+                char card_name[64] = "";
+                FILE* nf = fopen(name_path, "r");
+                if (nf) {
+                    fgets(card_name, sizeof(card_name), nf);
+                    fclose(nf);
+                    // Trim trailing newline.
+                    char* nl = strchr(card_name, '\n');
+                    if (nl) *nl = '\0';
+                }
+
+                char hw[32];
+                snprintf(hw, sizeof(hw), "hw:%d,%d,0", card, dev);
+
+                char label[96];
+                if (card_name[0])
+                    snprintf(label, sizeof(label), "%s (dev %d)", card_name, dev);
+                else
+                    snprintf(label, sizeof(label), "%s", hw);
+
+                cJSON* obj = cJSON_CreateObject();
+                cJSON_AddStringToObject(obj, "id",   hw);
+                cJSON_AddStringToObject(obj, "name", label);
+                cJSON_AddItemToArray(arr, obj);
+            }
+        }
+        globfree(&g);
+    }
+
+    char* json = cJSON_PrintUnformatted(arr);
+    cJSON_Delete(arr);
+    if (json) { json_response(res, json); cJSON_free(json); }
+    else res.status = 500;
 }
 
 // ---------- SSE push ----------------------------------------------------------
@@ -208,13 +286,12 @@ static void handle_events(const httplib::Request&, httplib::Response& res) {
     );
 }
 
-void server_notify_patch_change(const Patch& p, uint8_t slot) {
-    live_patch = p;
+void server_notify_patch_change(AppContext* ctx, const Patch& p, uint8_t slot) {
+    ctx->live_patch = p;
 
     char* patch_str = patch_to_json(p);
     if (!patch_str) return;
 
-    // Build {"slot":N,"patch":{...}}
     cJSON* root = cJSON_CreateObject();
     cJSON_AddNumberToObject(root, "slot", (double)slot);
     cJSON* patch_obj = cJSON_Parse(patch_str);
@@ -232,17 +309,19 @@ void server_notify_patch_change(const Patch& p, uint8_t slot) {
 
 static httplib::Server svr;
 
-void server_init() {
-    load_all_patches(patch_bank);
-    live_patch = patch_bank.patches[patch_bank.current];
+void server_init(AppContext* ctx) {
+    s_ctx = ctx;
+    load_all_patches(ctx->patch_bank, ctx->config.patches_dir);
+    ctx->live_patch = ctx->patch_bank.patches[ctx->patch_bank.current];
 }
 
 void stop_server() {
     svr.stop();
 }
 
-void run_server() {
-    // Preflight CORS for all routes
+void run_server(AppContext* ctx) {
+    s_ctx = ctx;
+
     svr.Options(".*", [](const httplib::Request&, httplib::Response& res) {
         set_cors(res);
         res.status = 204;
@@ -255,13 +334,15 @@ void run_server() {
     svr.Post("/api/patches/:id/load",    handle_load_patch);
     svr.Get ("/api/parameters",          handle_get_params);
     svr.Patch("/api/parameters",         handle_patch_params);
+    svr.Get ("/api/config",              handle_get_config);
+    svr.Put ("/api/config",              handle_put_config);
+    svr.Get ("/api/midi-ports",          handle_list_midi_ports);
     svr.Get ("/api/events",              handle_events);
     svr.Get ("/health",                  [](const httplib::Request&, httplib::Response& res) {
         set_cors(res);
         json_response(res, "{\"ok\":true,\"server\":\"bela\"}");
     });
 
-    // Serve webapp static files
     svr.set_mount_point("/", "/root/bass_synth/webapp");
 
     fprintf(stdout, "REST server listening on port 8080\n");
