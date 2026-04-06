@@ -20,21 +20,23 @@ export default function FilterPanel() {
   return (
     <Panel title="Filter" className="w-full h-full">
       <div className="flex items-start gap-6">
-        <div className="flex items-start gap-3 mt-[44px]">
-          <div className="flex flex-col gap-0.5 pt-1">
-            {MODES.map((m) => (
-              <button
-                key={m.value}
-                onClick={() => set({ mode: m.value })}
-                className={`px-1.5 py-0.5 text-xs rounded transition-colors ${
-                  filter.mode === m.value
-                    ? 'bg-accent text-white'
-                    : 'bg-gray-800 text-gray-500 hover:text-gray-300'
-                }`}
-              >
-                {m.label}
-              </button>
-            ))}
+        <div className="flex flex-col">
+          <div className="h-[44px] flex items-center overflow-visible">
+            <div className="flex flex-col gap-0.5 rotate-90">
+              {MODES.map((m) => (
+                <button
+                  key={m.value}
+                  onClick={() => set({ mode: m.value })}
+                  className={`px-1.5 py-0.5 text-xs rounded transition-colors ${
+                    filter.mode === m.value
+                      ? 'bg-accent text-white'
+                      : 'bg-gray-800 text-gray-500 hover:text-gray-300'
+                  }`}
+                >
+                  {m.label}
+                </button>
+              ))}
+            </div>
           </div>
           <div className="flex gap-3">
             <Knob value={filter.cutoff}    min={20}  max={20000} label="Cutoff" scale="log" onChange={(v) => set({ cutoff: v })}    decimals={0} unit="Hz" />
