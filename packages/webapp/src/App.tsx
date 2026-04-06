@@ -1,7 +1,12 @@
+import { useEffect } from 'react'
 import PatchBrowser from './components/PatchBrowser/PatchBrowser.tsx'
 import PatchEditor from './components/PatchEditor/PatchEditor.tsx'
+import { usePatchStore } from './store/patchStore.ts'
 
 export default function App() {
+  const subscribeToEvents = usePatchStore((s) => s.subscribeToEvents)
+  useEffect(() => subscribeToEvents(), [subscribeToEvents])
+
   return (
     <div className="flex h-screen overflow-hidden">
       {/* Sidebar — patch browser */}
