@@ -47,8 +47,10 @@ export default function PatchEditor() {
       </div>
 
       <OscillatorPanel />
-      <FilterPanel />
-      <AmpPanel />
+      <div className="flex gap-4 w-full">
+        <div className="flex-1"><FilterPanel /></div>
+        <div className="flex-1"><AmpPanel /></div>
+      </div>
       <EffectsChain />
     </div>
   )

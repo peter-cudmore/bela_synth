@@ -18,7 +18,7 @@ export default function FilterPanel() {
     updateParam((p) => ({ ...p, filter: { ...p.filter, ...partial } }))
 
   return (
-    <Panel title="Filter" className="w-full">
+    <Panel title="Filter" className="w-full h-full">
       <div className="flex items-start gap-6">
         <div className="flex flex-col gap-3">
           <div className="flex gap-0.5">

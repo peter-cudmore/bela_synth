@@ -11,7 +11,7 @@ export default function AmpPanel() {
   const { amp, glide } = editingPatch
 
   return (
-    <Panel title="Amp / Glide" className="w-full">
+    <Panel title="Amp / Glide" className="w-full h-full">
       <div className="flex items-start gap-6">
         <div className="flex items-start gap-4">
           <Knob
