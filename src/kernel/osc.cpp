@@ -105,43 +105,67 @@ static inline float wrap_pi(float phase) {
 }
 
 
-static float render_osc_sample(
-    const OscillatorArrayConfig* array_config,
+static void render_sin(
     const OscillatorVoiceConfig* cfg,
     OscillatorArrayState* state,
     usize idx,
-    usize osc
+    float* out,
+    usize frames
 ) {
-    float sample = 0.0f;
-    float a, a_upper, pulses;
-    switch (array_config->kind[osc]) {
-        case SIN:
-            sample = sinf_neon(state->phase[idx]);
-            break;
-        case SAW:
-            a = 0.5f * state->phase[idx];
-            a_upper = calculate_theta_upper(a, cfg->band_limit_factor);
-            pulses = cfg->attenuation * (1.0f + cosf_neon(a_upper) / cosf_neon(a));
-            state->accumulator[idx] = pulses + integrator_a * state->accumulator[idx];
-            sample = integrator_k * state->accumulator[idx];
-            break;
-        case SQR: {
-            float fi = fi_min + (fi_max - fi_min) * (0.5f * cfg->pulse_width);
-            fi = clamp(fi, fi_min, fi_max);
-            float theta1 = 0.5f * state->phase[idx] + fi;
-            float theta2 = 0.5f * state->phase[idx] - fi;
-            float theta1_upper = calculate_theta_upper(theta1, cfg->band_limit_factor);
-            float theta2_upper = calculate_theta_upper(theta2, cfg->band_limit_factor);
-            pulses = cfg->attenuation * (
-                (cosf_neon(theta1_upper) / cosf_neon(theta1)) -
-                (cosf_neon(theta2_upper) / cosf_neon(theta2)));
-            state->accumulator[idx] = pulses + integrator_a * state->accumulator[idx];
-            sample = integrator_k * state->accumulator[idx];
-            break;
-        }
+    float phase = state->phase[idx];
+    for (usize n = 0; n < frames; n++) {
+        out[n] = sinf_neon(phase);
+        phase = wrap_pi(phase + cfg->phase_increment);
     }
-    state->phase[idx] = wrap_pi(state->phase[idx] + cfg->phase_increment);
-    return sample;
+    state->phase[idx] = phase;
+}
+
+static void render_saw(
+    const OscillatorVoiceConfig* cfg,
+    OscillatorArrayState* state,
+    usize idx,
+    float* out,
+    usize frames
+) {
+    float phase = state->phase[idx];
+    float acc   = state->accumulator[idx];
+    for (usize n = 0; n < frames; n++) {
+        float a       = 0.5f * phase;
+        float a_upper = calculate_theta_upper(a, cfg->band_limit_factor);
+        float pulses  = cfg->attenuation * (1.0f + cosf_neon(a_upper) / cosf_neon(a));
+        acc    = pulses + integrator_a * acc;
+        out[n] = integrator_k * acc;
+        phase  = wrap_pi(phase + cfg->phase_increment);
+    }
+    state->phase[idx]       = phase;
+    state->accumulator[idx] = acc;
+}
+
+static void render_sqr(
+    const OscillatorVoiceConfig* cfg,
+    OscillatorArrayState* state,
+    usize idx,
+    float* out,
+    usize frames
+) {
+    float phase = state->phase[idx];
+    float acc   = state->accumulator[idx];
+    // fi is constant for the block — hoist out of the loop.
+    const float fi = clamp(fi_min + (fi_max - fi_min) * (0.5f * cfg->pulse_width), fi_min, fi_max);
+    for (usize n = 0; n < frames; n++) {
+        float theta1       = 0.5f * phase + fi;
+        float theta2       = 0.5f * phase - fi;
+        float theta1_upper = calculate_theta_upper(theta1, cfg->band_limit_factor);
+        float theta2_upper = calculate_theta_upper(theta2, cfg->band_limit_factor);
+        float pulses = cfg->attenuation * (
+            (cosf_neon(theta1_upper) / cosf_neon(theta1)) -
+            (cosf_neon(theta2_upper) / cosf_neon(theta2)));
+        acc    = pulses + integrator_a * acc;
+        out[n] = integrator_k * acc;
+        phase  = wrap_pi(phase + cfg->phase_increment);
+    }
+    state->phase[idx]       = phase;
+    state->accumulator[idx] = acc;
 }
 
 
@@ -155,8 +179,10 @@ void render_osc_into(
     usize frames
 ) {
     const OscillatorVoiceConfig* cfg = voice_config + idx;
-    for (usize n = 0; n < frames; n++) {
-        out.samples[n] = render_osc_sample(array_config, cfg, state, idx, osc);
+    switch (array_config->kind[osc]) {
+        case SIN: render_sin(cfg, state, idx, out.samples, frames); break;
+        case SAW: render_saw(cfg, state, idx, out.samples, frames); break;
+        case SQR: render_sqr(cfg, state, idx, out.samples, frames); break;
     }
 }
 
