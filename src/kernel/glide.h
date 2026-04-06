@@ -3,6 +3,7 @@
 
 struct GlideConfig {
     float time_ms = 0.0f;  // 0 = snap immediately
+    bool legato   = false;  // when true, held-note transitions don't retrigger envelopes
 };
 
 // Per-voice glide state. Tracks pitch in fractional MIDI note space.

@@ -124,6 +124,7 @@ char* patch_to_json(const Patch& p) {
     cJSON* glide = cJSON_CreateObject();
     cJSON_AddBoolToObject(glide, "enabled", p.Glide_GlideTime > 0.0f ? 1 : 0);
     cJSON_AddNumberToObject(glide, "time", (double)p.Glide_GlideTime / 1000.0);
+    cJSON_AddBoolToObject(glide, "legato", p.Glide_Legato ? 1 : 0);
     cJSON_AddItemToObject(root, "glide", glide);
 
     cJSON_AddItemToObject(root, "effects", make_effects_stub());
@@ -227,6 +228,7 @@ bool json_to_patch(const char* json, Patch& p) {
         int enabled  = get_bool_val(glide, "enabled", p.Glide_GlideTime > 0.0f ? 1 : 0);
         float time_s = (float)get_num(glide, "time", (double)p.Glide_GlideTime / 1000.0);
         p.Glide_GlideTime = enabled ? clampf(time_s * 1000.0f, 0.0f, 2000.0f) : 0.0f;
+        p.Glide_Legato = (uint8_t)get_bool_val(glide, "legato", p.Glide_Legato);
     }
 
     // effects: not yet implemented — ignored on input

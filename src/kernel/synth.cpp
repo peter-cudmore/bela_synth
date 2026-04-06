@@ -48,8 +48,10 @@ void handle_note_event(uint8_t channel, NoteOnOffEvent event) {
     if (synth.state.amp_env_state[channel].phase == ADSR_STATE_SILENT) {
         start_voice(channel, event);
     } else {
-        begin_retrigger(synth.state.amp_env_state + channel);
-        begin_retrigger(synth.state.filter_env_state + channel);
+        if (!synth.patchConfig.glide_config.legato) {
+            begin_retrigger(synth.state.amp_env_state + channel);
+            begin_retrigger(synth.state.filter_env_state + channel);
+        }
         begin_glide(&synth.patchConfig.glide_config,
                     &synth.state.glide_state[channel],
                     (float)event.note);
@@ -301,6 +303,9 @@ void handle_Amp_Release(uint8_t, float ms) {
 }
 void handle_Glide_GlideTime(uint8_t, float ms) {
     synth.patchConfig.glide_config.time_ms = ms;
+}
+void handle_Glide_Legato(uint8_t, uint8_t value) {
+    synth.patchConfig.glide_config.legato = (value != 0);
 }
 void handle_Unison_UnisonDetune(uint8_t, float) {}
 

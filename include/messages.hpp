@@ -47,6 +47,7 @@ enum ParameterType : uint8_t {
     Sustain,
     Release,
     GlideTime,
+    Legato,
     UnisonDetune,
     PitchBend
 };
@@ -101,6 +102,7 @@ struct SynthMessage {
     ENTRY(37,   Amp,     Sustain,      float,         0.7f,    0.0f,    1.0f,     SCALE_Lin)     \
     ENTRY(72,   Amp,     Release,      float,         300.0f,  1.0f,    2000.0f,  SCALE_LogTime) \
     ENTRY(76,   Glide,   GlideTime,    float,         0.0f,    0.0f,    2000.0f,  SCALE_LogTime) \
+    ENTRY(68,   Glide,   Legato,       uint8_t,       0,       0,       1,        SCALE_STEP)    \
     ENTRY(77,   Unison,  UnisonDetune, float,         10.0f,   0.0f,    100.0f,   SCALE_Lin)
 
 
