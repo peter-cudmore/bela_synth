@@ -1,5 +1,4 @@
 #pragma once
-#include "buffer.h"
 #include "constants.h"
 #include "../messages.h"
 
@@ -33,34 +32,21 @@ struct ADSRState {
     float value;
 };
 
-/// \brief Starts the attack phase
-/// \param times Envelope Config
-/// \param adsrs Voice-specific sample times
-/// \param states Voice-specific state
 void begin_attack(
     const ADSRConfig* times,
     ADSRSampleDelta* adsrs,
     ADSRState *state);
 
-/// \brief Starts the sustain phase
 void begin_release(ADSRState *state);
 
 void begin_retrigger(ADSRState* state);
 
-/// \brief Render the adsr into a buffer
-/// \param adsrs Per-channel
-/// \param state
-/// \param buffer
-///
-/// We assume that buffer.channel is the same size as the arrays
-/// pointed to by `adsrs` and `state`
-///
-/// Non-interpolated!
-void render_adsr_into_buffer(
+// Render ADSR envelope into a plain float array.
+void render_adsr_into(
     const ADSRSampleDelta* adsrs,
     ADSRState* state,
-    Buffer &buffer);
-
+    float* out,
+    usize frames);
 
 void set_from_parameter(
     ParameterType type,

@@ -1,8 +1,5 @@
 #include "osc.h"
-#include "buffer.h"
-#include "../patch.h"
 #include "../utils.h"
-#include <cstring>
 #include <math.h>
 
 #include "constants.h"
@@ -20,15 +17,12 @@ static const float fi_min = 0.05f * (float)M_PI;
 static const float fi_max = 0.45f * (float)M_PI;
 
 
+static void reset(OscillatorArrayState* /*state*/, usize /*channel*/) {}
 
-void reset(OscillatorArrayState *state, usize voice) {
-
-}
-
-void set_frequency(OscillatorVoiceConfig *cfg, const float f){
+static void set_frequency(OscillatorVoiceConfig* cfg, float f) {
     cfg->phase_increment = twopi * sample_time * f;
     float band_limit_frequency = sample_rate * band_limit_proportion;
-    float m = (2.0f * (int) (((int) (band_limit_frequency / f) - 1.0f) * 0.5f) + 1.0f);
+    float m = (2.0f * (int)(((int)(band_limit_frequency / f) - 1.0f) * 0.5f) + 1.0f);
     cfg->m = m;
     cfg->attenuation = 0.5f / m;
     cfg->band_limit_factor = 2.0f * m + 1.0f;
@@ -36,14 +30,15 @@ void set_frequency(OscillatorVoiceConfig *cfg, const float f){
 
 
 void copy_voice(usize from, usize to,
-    OscillatorVoiceConfig *voice_config,
-    OscillatorArrayState *state
+    OscillatorVoiceConfig* voice_config,
+    OscillatorArrayState* state
 ) {
-
-    for (auto osc =0; osc < N_OSCS; osc++) {
-        memcpy(voice_config + to + osc, voice_config + from + osc, sizeof(VoiceConfig));
-        state->phase[to + osc] = state->phase[from + osc];
-        state->accumulator[to + osc] = state->accumulator[from + osc];
+    for (usize osc = 0; osc < N_OSCS; osc++) {
+        usize from_idx = from * N_OSCS + osc;
+        usize to_idx   = to   * N_OSCS + osc;
+        voice_config[to_idx] = voice_config[from_idx];
+        state->phase[to_idx]       = state->phase[from_idx];
+        state->accumulator[to_idx] = state->accumulator[from_idx];
     }
 }
 
@@ -51,30 +46,23 @@ void update_frequency(
     uint8_t note,
     usize voice,
     uint8_t osc,
-    const OscillatorArrayConfig *array_config,
-    OscillatorVoiceConfig *voice_config
+    const OscillatorArrayConfig* array_config,
+    OscillatorVoiceConfig* voice_config
 ) {
     float freq = midi_to_freq(note);
     float tune = static_cast<float>(array_config->coarse[osc]) + array_config->fine[osc];
-
     freq *= powf(2.0f, tune / 12.0f);
-    auto voice_cfg = voice_config + voice * N_OSCS + osc;
-    set_frequency(voice_cfg, freq);
+    set_frequency(voice_config + voice * N_OSCS + osc, freq);
 }
 
 void update_voice_pitch(
     float note,
     usize channel,
-    const OscillatorArrayConfig *array_config,
-    const UnisonConfig *unison_config,
-    OscillatorVoiceConfig *voice_config
+    const OscillatorArrayConfig* array_config,
+    OscillatorVoiceConfig* voice_config
 ) {
+    float base_freq = 440.0f * powf_neon(2.0f, (note - 69.0f) / 12.0f);
     for (usize u = 0; u < N_UNISON; u++) {
-        float detune_offset = (N_UNISON > 1)
-            ? ((float)u / (float)(N_UNISON - 1) - 0.5f) * unison_config->detune
-            : 0.0f;
-        float detuned_note = note + detune_offset;
-        float base_freq = 440.0f * powf_neon(2.0f, (detuned_note - 69.0f) / 12.0f);
         usize voice = channel * N_UNISON + u;
         for (usize osc = 0; osc < N_OSCS; osc++) {
             float tune = (float)array_config->coarse[osc] + array_config->fine[osc];
@@ -86,17 +74,13 @@ void update_voice_pitch(
 
 void start_oscillators(uint8_t note, float vel,
     usize channel,
-    const OscillatorArrayConfig *array_config,
-    const UnisonConfig *unison_config,
-    OscillatorVoiceConfig *voice_config,
-    OscillatorArrayState *state) {
-
+    const OscillatorArrayConfig* array_config,
+    OscillatorVoiceConfig* voice_config,
+    OscillatorArrayState* state
+) {
     reset(state, channel);
+    float base_freq = midi_to_freq(note);
     for (usize u = 0; u < N_UNISON; u++) {
-        float detune_offset = (N_UNISON > 1)
-            ? ((float)u / (float)(N_UNISON - 1) - 0.5f) * unison_config->detune
-            : 0.0f;
-        float base_freq = midi_to_freq(note) * powf_neon(2.0f, detune_offset / 12.0f);
         usize voice = channel * N_UNISON + u;
         for (usize osc = 0; osc < N_OSCS; osc++) {
             float tune = (float)array_config->coarse[osc] + array_config->fine[osc];
@@ -107,19 +91,15 @@ void start_oscillators(uint8_t note, float vel,
 }
 
 
-inline float calculate_theta_upper(float theta, float band_limit_factor) {
+static inline float calculate_theta_upper(float theta, float band_limit_factor) {
     float upper = (theta + (float)M_PI) * band_limit_factor;
-    float offset = upper * one_on_twopi;
-    offset = twopi * (int)(offset);
+    float offset = twopi * (int)(upper * one_on_twopi);
     return upper - offset - (float)M_PI;
 }
 
-
-
-
-inline float wrap_pi(float phase) {
-    if (phase > (float) M_PI) {
-        return phase -= twopi;
+static inline float wrap_pi(float phase) {
+    if (phase > (float)M_PI) {
+        return phase - twopi;
     }
     return phase;
 }
@@ -152,7 +132,9 @@ static float render_osc_sample(
             float theta2 = 0.5f * state->phase[idx] - fi;
             float theta1_upper = calculate_theta_upper(theta1, cfg->band_limit_factor);
             float theta2_upper = calculate_theta_upper(theta2, cfg->band_limit_factor);
-            pulses = cfg->attenuation * ((cosf_neon(theta1_upper) / cosf_neon(theta1)) - (cosf_neon(theta2_upper) / cosf_neon(theta2)));
+            pulses = cfg->attenuation * (
+                (cosf_neon(theta1_upper) / cosf_neon(theta1)) -
+                (cosf_neon(theta2_upper) / cosf_neon(theta2)));
             state->accumulator[idx] = pulses + integrator_a * state->accumulator[idx];
             sample = integrator_k * state->accumulator[idx];
             break;
@@ -162,27 +144,54 @@ static float render_osc_sample(
     return sample;
 }
 
-void render_osc(
+
+void render_osc_into(
+    usize idx,
+    usize osc,
     const OscillatorArrayConfig* array_config,
     const OscillatorVoiceConfig* voice_config,
     OscillatorArrayState* state,
-    Buffer &iBuffer) {
+    MonoBuffer& out,
+    usize frames
+) {
+    const OscillatorVoiceConfig* cfg = voice_config + idx;
+    for (usize n = 0; n < frames; n++) {
+        out.samples[n] = render_osc_sample(array_config, cfg, state, idx, osc);
+    }
+}
 
-    static const float unison_scale = 1.0f / (float)N_UNISON;
-    float* ptr = iBuffer.samples;
 
-    for (usize n = 0; n < iBuffer.frames; n++) {
-        for (usize channel = 0; channel < iBuffer.channels; channel++) {
-            float out = 0.0f;
-            for (usize u = 0; u < N_UNISON; u++) {
-                usize voice = channel * N_UNISON + u;
-                for (usize osc = 0; osc < N_OSCS; osc++) {
-                    usize idx = osc + N_OSCS * voice;
-                    out += array_config->mix[osc] * render_osc_sample(
-                        array_config, voice_config + idx, state, idx, osc);
-                }
+void mix_voice_to_stereo(
+    const MonoBuffer* osc_bufs,
+    const float* osc_mix,
+    usize n_unison,
+    MonoBuffer& out_L,
+    MonoBuffer& out_R,
+    usize frames
+) {
+    for (usize i = 0; i < frames; i++) {
+        out_L.samples[i] = 0.0f;
+        out_R.samples[i] = 0.0f;
+    }
+
+    const float scale = 1.0f / (float)n_unison;
+
+    for (usize u = 0; u < n_unison; u++) {
+        // pan: 0 = full left, 1 = full right, 0.5 = centre.
+        // N_UNISON=1 always produces centre.
+        float pan = (n_unison > 1)
+            ? (float)u / (float)(n_unison - 1)
+            : 0.5f;
+        float gain_L = cosf_neon(pan * (float)M_PI * 0.5f) * scale;
+        float gain_R = sinf_neon(pan * (float)M_PI * 0.5f) * scale;
+
+        for (usize osc = 0; osc < N_OSCS; osc++) {
+            float mix = osc_mix[osc];
+            const float* src = osc_bufs[u * N_OSCS + osc].samples;
+            for (usize i = 0; i < frames; i++) {
+                out_L.samples[i] += mix * gain_L * src[i];
+                out_R.samples[i] += mix * gain_R * src[i];
             }
-            *ptr++ = out * unison_scale;
         }
     }
 }

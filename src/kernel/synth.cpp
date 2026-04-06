@@ -20,7 +20,6 @@ float apply_velocity_curve(uint8_t vel) {
 void start_voice(uint8_t channel, const NoteOnOffEvent event) {
     start_oscillators(event.note, apply_velocity_curve(event.vel), channel,
         &synth.patchConfig.oscillatorArrayConfig,
-        &synth.patchConfig.unison_config,
         synth.voiceConfig.oscillatorVoiceConfig,
         &synth.state.oscillatorArrayState
     );
@@ -79,14 +78,12 @@ void compare_set(V &current, const V& target) {
 }
 
 // Re-pitch all active voices using current glide position.
-// Picks up any coarse/fine/unison changes in oscillatorArrayConfig.
 static void repitch_all_voices() {
     for (usize v = 0; v < MAX_VOICES; v++) {
         if (synth.state.amp_env_state[v].phase == ADSR_STATE_SILENT) continue;
         float note = synth.state.glide_state[v].current_note;
         update_voice_pitch(note, v,
             &synth.patchConfig.oscillatorArrayConfig,
-            &synth.patchConfig.unison_config,
             synth.voiceConfig.oscillatorVoiceConfig
         );
     }
@@ -131,73 +128,86 @@ void handle_osc_event(uint8_t osc, ParameterType p, ParameterValue v) {
 }
 
 void render_into(float* buffer, usize samples, usize channels) {
-
-    Buffer ibuffer = {0};
-    ibuffer.frames = samples;
-    ibuffer.channels = MAX_VOICES;
-
-    render_osc(
-        &synth.patchConfig.oscillatorArrayConfig,
-        synth.voiceConfig.oscillatorVoiceConfig,
-        &synth.state.oscillatorArrayState,
-        ibuffer
-    );
+    static MonoBuffer osc_bufs[MAX_VOICES * N_UNISON * N_OSCS];
+    static MonoBuffer voice_L[MAX_VOICES];
+    static MonoBuffer voice_R[MAX_VOICES];
+    static float env_buf[MAX_FRAMES];
 
     for (usize v = 0; v < MAX_VOICES; v++) {
-        if (synth.state.amp_env_state[v].phase == ADSR_STATE_SILENT) continue;
+        if (synth.state.amp_env_state[v].phase == ADSR_STATE_SILENT) {
+            for (usize i = 0; i < samples; i++) {
+                voice_L[v].samples[i] = 0.0f;
+                voice_R[v].samples[i] = 0.0f;
+            }
+            continue;
+        }
 
+        // Glide
         GlideState* gs = &synth.state.glide_state[v];
         if (glide_active(gs)) {
             float note = tick_glide(gs);
             update_voice_pitch(note, v,
                 &synth.patchConfig.oscillatorArrayConfig,
-                &synth.patchConfig.unison_config,
                 synth.voiceConfig.oscillatorVoiceConfig
             );
         }
 
-        float* voice_samples = ibuffer.samples + v * ibuffer.frames;
+        // Render all oscillators for this voice into their own mono buffers.
+        for (usize u = 0; u < N_UNISON; u++) {
+            for (usize osc = 0; osc < N_OSCS; osc++) {
+                usize idx = v * N_UNISON * N_OSCS + u * N_OSCS + osc;
+                render_osc_into(idx, osc,
+                    &synth.patchConfig.oscillatorArrayConfig,
+                    synth.voiceConfig.oscillatorVoiceConfig,
+                    &synth.state.oscillatorArrayState,
+                    osc_bufs[idx], samples
+                );
+            }
+        }
 
-        Buffer filter_env_buf = {0};
-        filter_env_buf.frames = samples;
-        filter_env_buf.channels = 1;
-        render_adsr_into_buffer(
+        // Mix oscillators and unison sub-voices to a stereo pair.
+        mix_voice_to_stereo(
+            osc_bufs + v * N_UNISON * N_OSCS,
+            synth.patchConfig.oscillatorArrayConfig.mix,
+            N_UNISON,
+            voice_L[v], voice_R[v], samples
+        );
+
+        // Filter envelope + SVF (independent state for L and R).
+        render_adsr_into(
             &synth.voiceConfig.filter_envelopes[v],
             &synth.state.filter_env_state[v],
-            filter_env_buf
+            env_buf, samples
         );
-        render_svf(
-            &synth.patchConfig.filter_config,
-            filter_env_buf.samples,
-            &synth.state.filter_state[v],
-            voice_samples,
-            samples
-        );
+        render_svf(&synth.patchConfig.filter_config, env_buf,
+                   &synth.state.filter_state[v][0], voice_L[v].samples, samples);
+        render_svf(&synth.patchConfig.filter_config, env_buf,
+                   &synth.state.filter_state[v][1], voice_R[v].samples, samples);
 
-        Buffer amp_env_buf = {0};
-        amp_env_buf.frames = samples;
-        amp_env_buf.channels = 1;
-        render_adsr_into_buffer(
+        // Amp envelope.
+        render_adsr_into(
             &synth.voiceConfig.amp_envelopes[v],
             &synth.state.amp_env_state[v],
-            amp_env_buf
+            env_buf, samples
         );
         for (usize i = 0; i < samples; i++) {
-            voice_samples[i] *= amp_env_buf.samples[i];
+            voice_L[v].samples[i] *= env_buf[i];
+            voice_R[v].samples[i] *= env_buf[i];
         }
     }
 
-    // mix all voices to output
+    // Mix all voices to interleaved stereo output.
     const float amp_level = synth.patchConfig.amp_level;
     for (usize i = 0; i < samples; i++) {
-        float out = 0.0f;
+        float L = 0.0f, R = 0.0f;
         for (usize v = 0; v < MAX_VOICES; v++) {
-            out += ibuffer.samples[v * ibuffer.frames + i];
+            L += voice_L[v].samples[i];
+            R += voice_R[v].samples[i];
         }
-        out *= amp_level;
-        for (usize c = 0; c < channels; c++) {
-            *buffer++ = out;
-        }
+        L *= amp_level;
+        R *= amp_level;
+        *buffer++ = L;
+        *buffer++ = R;
     }
 }
 
@@ -292,9 +302,7 @@ void handle_Amp_Release(uint8_t, float ms) {
 void handle_Glide_GlideTime(uint8_t, float ms) {
     synth.patchConfig.glide_config.time_ms = ms;
 }
-void handle_Unison_UnisonDetune(uint8_t, float detune) {
-    synth.patchConfig.unison_config.detune = detune;
-}
+void handle_Unison_UnisonDetune(uint8_t, float) {}
 
 void handle_event(const SynthMessage &msg) {
 

@@ -6,19 +6,18 @@
 #include "../message_dispatch.h"
 
 struct OscillatorArrayConfig {
-    // Oscillators
-    int coarse[N_OSCS] = {0, 0, 0 };
-    float fine[N_OSCS] = {0.0, 0.0,0.0}; // percent
-    float mix[N_OSCS] = {1.0, 0.0, 0.0};
+    int coarse[N_OSCS] = {0, 0, 0};
+    float fine[N_OSCS] = {0.0f, 0.0f, 0.0f}; // semitones (±1 = ±100 cents)
+    float mix[N_OSCS] = {1.0f, 0.0f, 0.0f};
     WaveformEnum kind[N_OSCS] = {SIN, SIN, SIN};
 };
 
-struct OscillatorVoiceConfig  {
-    float phase_increment = 0.0;
-    float attenuation = 0.0;
-    float m = 0.0;
-    float band_limit_factor = 0.0;
-    float pulse_width = 0.0;
+struct OscillatorVoiceConfig {
+    float phase_increment = 0.0f;
+    float attenuation = 0.0f;
+    float m = 0.0f;
+    float band_limit_factor = 0.0f;
+    float pulse_width = 0.0f;
 };
 
 struct OscillatorArrayState {
@@ -26,45 +25,50 @@ struct OscillatorArrayState {
     float accumulator[MAX_VOICES * N_UNISON * N_OSCS] = {0};
 };
 
-// Patch-level unison configuration.
-struct UnisonConfig {
-    float detune = 0.0f;  // semitone spread across all unison voices (e.g. 0.2 = ±0.1 st each)
-};
-
-
-// Start all unison sub-voices for a channel.
+// Set frequency for a channel (and all its N_UNISON sub-voices).
 void start_oscillators(uint8_t note, float vel,
     usize channel,
-    const OscillatorArrayConfig *array_config,
-    const UnisonConfig *unison_config,
-    OscillatorVoiceConfig *voice_config,
-    OscillatorArrayState *state);
+    const OscillatorArrayConfig* array_config,
+    OscillatorVoiceConfig* voice_config,
+    OscillatorArrayState* state);
 
-void render_osc(
+// Render a single oscillator into a MonoBuffer.
+// idx  = channel * N_UNISON * N_OSCS + u * N_OSCS + osc  (flat state/config index)
+// osc  = oscillator index within the array (for waveform/mix lookup)
+void render_osc_into(
+    usize idx,
+    usize osc,
     const OscillatorArrayConfig* array_config,
     const OscillatorVoiceConfig* voice_config,
     OscillatorArrayState* state,
-    Buffer &iBuffer);
+    MonoBuffer& out,
+    usize frames);
+
+// Mix N_UNISON * N_OSCS mono oscillator buffers for one voice into an L/R pair.
+// osc_bufs: pointer to the first of N_UNISON * N_OSCS MonoBuffers (indexed u*N_OSCS+osc).
+// Unison sub-voices are panned symmetrically; N_UNISON=1 produces centre (equal L/R).
+void mix_voice_to_stereo(
+    const MonoBuffer* osc_bufs,
+    const float* osc_mix,
+    usize n_unison,
+    MonoBuffer& out_L,
+    MonoBuffer& out_R,
+    usize frames);
 
 void copy_voice(usize from, usize to,
-    OscillatorVoiceConfig *voice_config,
-    OscillatorArrayState *state
-);
+    OscillatorVoiceConfig* voice_config,
+    OscillatorArrayState* state);
 
 void update_frequency(
     uint8_t note,
     usize voice,
     uint8_t osc,
-    const OscillatorArrayConfig *array_config,
-    OscillatorVoiceConfig *voice_config
-);
+    const OscillatorArrayConfig* array_config,
+    OscillatorVoiceConfig* voice_config);
 
-// Update all unison sub-voices for a channel from a fractional MIDI note (e.g. during glide).
+// Update pitch for all N_UNISON sub-voices of a channel (e.g. during glide).
 void update_voice_pitch(
     float note,
     usize channel,
-    const OscillatorArrayConfig *array_config,
-    const UnisonConfig *unison_config,
-    OscillatorVoiceConfig *voice_config
-);
-
+    const OscillatorArrayConfig* array_config,
+    OscillatorVoiceConfig* voice_config);

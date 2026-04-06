@@ -141,14 +141,13 @@ void render(
     state->elapsed_samples += position;
 }
 
-void render_adsr_into_buffer(
+void render_adsr_into(
     const ADSRSampleDelta* adsrs,
     ADSRState* state,
-    Buffer& buffer) {
+    float* out,
+    usize frames) {
 
-    for (auto channel =0; channel< buffer.channels; channel++) {
-        render(adsrs, state, buffer.samples + channel * buffer.frames,buffer.frames);
-    }
+    render(adsrs, state, out, (int)frames);
 }
 
 

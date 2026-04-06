@@ -1,15 +1,12 @@
 #pragma once
 #include "constants.h"
 
-struct Buffer {
-    float samples[MAX_VOICES * MAX_FRAMES] = {0};
-    usize frames = 0;
-    usize channels = 0;
+// Planar mono buffer — one sample per frame.
+struct MonoBuffer {
+    float samples[MAX_FRAMES] = {0};
 };
 
-
-
-void mix_to_mono(
-    Buffer& channel_vol_buffer,
-    Buffer& in_out_buffer
-);
+// Interleaved stereo buffer — L,R,L,R,... pairs, 2*MAX_FRAMES floats total.
+struct StereoBuffer {
+    float samples[2 * MAX_FRAMES] = {0};
+};
