@@ -174,7 +174,7 @@ void run_server() {
     });
 
     // Serve webapp static files
-    svr.set_mount_point("/", "/root/webapp");
+    svr.set_mount_point("/", "/root/bass_synth/webapp");
 
     fprintf(stdout, "REST server listening on port 8080\n");
     if (!svr.listen("0.0.0.0", 8080)) {
