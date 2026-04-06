@@ -87,7 +87,7 @@ static void handle_put_patch(const httplib::Request& req, httplib::Response& res
         res.status = 400; json_response(res, "{\"error\":\"invalid json\"}"); return;
     }
     patch_bank.patches[id] = p;
-    save_current_patch(patch_bank, (uint8_t)id);
+    save_patch(p, (uint8_t)id);
     json_response(res, "{\"ok\":true}");
 }
 

@@ -6,6 +6,7 @@ void load_all_patches(PatchBank& bank) {
 
     for (uint8_t slot = 0; slot < MAX_PATCHES; slot++) {
         init_default_patch(bank.patches[slot]);
+        bank.patches[slot].name[0] = '\0';  // mark unoccupied until loaded from disk
         if (load_patch(slot, bank.patches[slot])) {
             bank.count++;
         }
