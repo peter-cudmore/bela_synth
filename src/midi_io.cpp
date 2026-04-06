@@ -1,5 +1,6 @@
 #include "midi_io.h"
 #include "patch_bank.h"
+#include "server.h"
 #include <messages.hpp>
 #include "../external/include/libraries/Midi/Midi.h"
 
@@ -107,8 +108,11 @@ void midiMessageCallback(MidiChannelMessage message, void* arg) {
             break;
         case kmmPitchBend:
         case kmmPolyphonicKeyPressure:
+            break;
         case kmmProgramChange:
-            select_patch(patch_bank, message.getDataByte(0));
+            if (select_patch(patch_bank, message.getDataByte(0)))
+                server_notify_patch_change(patch_bank.patches[patch_bank.current],
+                                           patch_bank.current);
             break;
         case kmmChannelPressure:
         case kmmSystem:

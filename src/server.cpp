@@ -9,6 +9,12 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <algorithm>
+#include <condition_variable>
+#include <memory>
+#include <mutex>
+#include <string>
+#include <vector>
 
 extern Patch patch;
 
@@ -141,6 +147,87 @@ static void handle_patch_params(const httplib::Request& req, httplib::Response& 
     patch_json_free(json);
 }
 
+// ---------- SSE push ----------------------------------------------------------
+
+struct SSEClient {
+    std::mutex              mu;
+    std::condition_variable cv;
+    std::string             pending;
+    bool                    done = false;
+};
+
+static std::mutex                               sse_registry_mu;
+static std::vector<std::shared_ptr<SSEClient>>  sse_clients;
+
+static void sse_broadcast(const char* event, const char* data) {
+    std::string msg = "event: ";
+    msg += event;
+    msg += "\ndata: ";
+    msg += data;
+    msg += "\n\n";
+
+    std::lock_guard<std::mutex> reg(sse_registry_mu);
+    for (auto& c : sse_clients) {
+        std::lock_guard<std::mutex> lk(c->mu);
+        c->pending = msg;
+        c->cv.notify_one();
+    }
+}
+
+static void handle_events(const httplib::Request&, httplib::Response& res) {
+    set_cors(res);
+    res.set_header("Cache-Control", "no-cache");
+    res.set_header("X-Accel-Buffering", "no");
+
+    auto client = std::make_shared<SSEClient>();
+    {
+        std::lock_guard<std::mutex> lk(sse_registry_mu);
+        sse_clients.push_back(client);
+    }
+
+    res.set_chunked_content_provider("text/event-stream",
+        [client](size_t, httplib::DataSink& sink) -> bool {
+            std::unique_lock<std::mutex> lk(client->mu);
+            client->cv.wait(lk, [&] { return !client->pending.empty() || client->done; });
+            if (client->done) { sink.done(); return false; }
+            std::string msg = std::move(client->pending);
+            lk.unlock();
+            return sink.write(msg.c_str(), msg.size());
+        },
+        [client](bool) {
+            {
+                std::lock_guard<std::mutex> reg(sse_registry_mu);
+                sse_clients.erase(
+                    std::remove(sse_clients.begin(), sse_clients.end(), client),
+                    sse_clients.end());
+            }
+            std::lock_guard<std::mutex> lk(client->mu);
+            client->done = true;
+            client->cv.notify_one();
+        }
+    );
+}
+
+void server_notify_patch_change(const Patch& p, uint8_t slot) {
+    live_patch = p;
+
+    char* patch_str = patch_to_json(p);
+    if (!patch_str) return;
+
+    // Build {"slot":N,"patch":{...}}
+    cJSON* root = cJSON_CreateObject();
+    cJSON_AddNumberToObject(root, "slot", (double)slot);
+    cJSON* patch_obj = cJSON_Parse(patch_str);
+    patch_json_free(patch_str);
+    if (patch_obj) cJSON_AddItemToObject(root, "patch", patch_obj);
+    char* data = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (!data) return;
+
+    sse_broadcast("patch_change", data);
+    cJSON_free(data);
+}
+
 // ---------- entry point -------------------------------------------------------
 
 static httplib::Server svr;
@@ -168,6 +255,7 @@ void run_server() {
     svr.Post("/api/patches/:id/load",    handle_load_patch);
     svr.Get ("/api/parameters",          handle_get_params);
     svr.Patch("/api/parameters",         handle_patch_params);
+    svr.Get ("/api/events",              handle_events);
     svr.Get ("/health",                  [](const httplib::Request&, httplib::Response& res) {
         set_cors(res);
         json_response(res, "{\"ok\":true,\"server\":\"bela\"}");
