@@ -1,6 +1,7 @@
 import type { OscParams, Patch } from '@bela/types'
 import Panel from '../controls/Panel.tsx'
 import Knob from '../controls/Knob.tsx'
+import Toggle from '../controls/Toggle.tsx'
 import WaveformSelect from '../controls/WaveformSelect.tsx'
 import { usePatchStore } from '../../store/patchStore.ts'
 
@@ -36,16 +37,35 @@ export default function OscillatorPanel() {
           )
         })}
 
-        {/* Unison */}
-        <div className="w-32 shrink-0 flex flex-col gap-2 items-center bg-gray-900/50 border border-gray-700 rounded p-2">
-          <span className="text-xs text-gray-500 self-start">UNISON</span>
-          <Knob
-            value={editingPatch.unison.detune}
-            min={0} max={100}
-            label="Detune"
-            onChange={(v) => updateParam((p) => ({ ...p, unison: { detune: v } }))}
-            decimals={1} unit="¢"
-          />
+        {/* Unison / Glide */}
+        <div className="w-32 shrink-0 flex flex-col gap-3 bg-gray-900/50 border border-gray-700 rounded p-2">
+          <div className="flex flex-col gap-2 items-center">
+            <span className="text-xs text-gray-500 self-start">UNISON</span>
+            <Knob
+              value={editingPatch.unison.detune}
+              min={0} max={100}
+              label="Detune"
+              onChange={(v) => updateParam((p) => ({ ...p, unison: { detune: v } }))}
+              decimals={1} unit="¢"
+            />
+          </div>
+          <div className="flex flex-col gap-2 items-center border-t border-gray-700 pt-2">
+            <span className="text-xs text-gray-500 self-start">GLIDE</span>
+            <Toggle
+              value={editingPatch.glide.enabled}
+              label="On"
+              onChange={(v) => updateParam((p) => ({ ...p, glide: { ...p.glide, enabled: v } }))}
+            />
+            {editingPatch.glide.enabled && (
+              <Knob
+                value={editingPatch.glide.time}
+                min={0} max={2}
+                label="Time"
+                onChange={(v) => updateParam((p) => ({ ...p, glide: { ...p.glide, time: v } }))}
+                decimals={2} unit="s"
+              />
+            )}
+          </div>
         </div>
       </div>
     </Panel>
