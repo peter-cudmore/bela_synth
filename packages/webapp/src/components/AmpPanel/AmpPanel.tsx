@@ -11,9 +11,9 @@ export default function AmpPanel() {
   const { amp, glide } = editingPatch
 
   return (
-    <Panel title="Amp / Glide" className="w-[280px] shrink-0">
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-4">
+    <Panel title="Amp / Glide" className="w-full">
+      <div className="flex items-start gap-6">
+        <div className="flex items-start gap-4">
           <Knob
             value={amp.level}
             min={0} max={1}
@@ -21,7 +21,7 @@ export default function AmpPanel() {
             onChange={(v) => updateParam((p) => ({ ...p, amp: { ...p.amp, level: v } }))}
             decimals={2}
           />
-          <div className="flex flex-col items-center gap-1 border-l border-gray-700 pl-4">
+          <div className="flex flex-col items-center gap-2 border-l border-gray-700 pl-4">
             <Toggle
               value={glide.enabled}
               label="Glide"
@@ -38,10 +38,12 @@ export default function AmpPanel() {
             )}
           </div>
         </div>
-        <EnvelopeEditor
-          value={amp.env}
-          onChange={(env) => updateParam((p) => ({ ...p, amp: { ...p.amp, env } }))}
-        />
+        <div className="border-l border-gray-700 pl-6">
+          <EnvelopeEditor
+            value={amp.env}
+            onChange={(env) => updateParam((p) => ({ ...p, amp: { ...p.amp, env } }))}
+          />
+        </div>
       </div>
     </Panel>
   )

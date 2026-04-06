@@ -18,9 +18,9 @@ export default function FilterPanel() {
     updateParam((p) => ({ ...p, filter: { ...p.filter, ...partial } }))
 
   return (
-    <Panel title="Filter" className="w-[280px] shrink-0">
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-3">
+    <Panel title="Filter" className="w-full">
+      <div className="flex items-start gap-6">
+        <div className="flex flex-col gap-3">
           <div className="flex gap-0.5">
             {MODES.map((m) => (
               <button
@@ -36,35 +36,15 @@ export default function FilterPanel() {
               </button>
             ))}
           </div>
-          <div className="flex gap-2">
-            <Knob
-              value={filter.cutoff}
-              min={20} max={20000}
-              label="Cutoff"
-              scale="log"
-              onChange={(v) => set({ cutoff: v })}
-              decimals={0} unit="Hz"
-            />
-            <Knob
-              value={filter.resonance}
-              min={0} max={1}
-              label="Res"
-              onChange={(v) => set({ resonance: v })}
-              decimals={2}
-            />
-            <Knob
-              value={filter.envAmount}
-              min={-1} max={1}
-              label="Env"
-              onChange={(v) => set({ envAmount: v })}
-              decimals={2}
-            />
+          <div className="flex gap-3">
+            <Knob value={filter.cutoff}    min={20}  max={20000} label="Cutoff" scale="log" onChange={(v) => set({ cutoff: v })}    decimals={0} unit="Hz" />
+            <Knob value={filter.resonance} min={0}   max={1}     label="Res"               onChange={(v) => set({ resonance: v })} decimals={2} />
+            <Knob value={filter.envAmount} min={-1}  max={1}     label="Env"               onChange={(v) => set({ envAmount: v })} decimals={2} />
           </div>
         </div>
-        <EnvelopeEditor
-          value={filter.env}
-          onChange={(env) => set({ env })}
-        />
+        <div className="border-l border-gray-700 pl-6">
+          <EnvelopeEditor value={filter.env} onChange={(env) => set({ env })} />
+        </div>
       </div>
     </Panel>
   )

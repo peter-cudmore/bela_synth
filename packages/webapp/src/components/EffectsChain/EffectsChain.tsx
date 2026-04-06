@@ -11,7 +11,7 @@ function EffectBlock({ title, enabled, onToggle, children }: {
   children: React.ReactNode
 }) {
   return (
-    <div className={`w-44 shrink-0 flex flex-col gap-2 px-3 py-2 rounded border transition-colors ${enabled ? 'border-gray-600' : 'border-gray-800'}`}>
+    <div className={`flex-1 flex flex-col gap-2 px-3 py-2 rounded border transition-colors ${enabled ? 'border-gray-600' : 'border-gray-800'}`}>
       <div className="flex items-center justify-between">
         <span className="text-xs font-semibold text-gray-400 uppercase tracking-wider">{title}</span>
         <Toggle value={enabled} label="" onChange={onToggle} />
@@ -32,20 +32,20 @@ export default function EffectsChain() {
     updateParam((p) => ({ ...p, effects: { ...p.effects, ...partial } }))
 
   return (
-    <Panel title="Effects Chain">
-      <div className="flex gap-3 overflow-x-auto pb-1">
+    <Panel title="Effects Chain" className="w-full">
+      <div className="flex gap-3">
 
         <EffectBlock title="Distortion" enabled={effects.distortion.enabled}
           onToggle={(v) => fx({ distortion: { ...effects.distortion, enabled: v } })}>
-          <Knob value={effects.distortion.drive}  min={0} max={1} label="Drive"  onChange={(v) => fx({ distortion: { ...effects.distortion, drive: v }  })} decimals={2} />
-          <Knob value={effects.distortion.level}  min={0} max={1} label="Level"  onChange={(v) => fx({ distortion: { ...effects.distortion, level: v }  })} decimals={2} />
+          <Knob value={effects.distortion.drive} min={0} max={1} label="Drive" onChange={(v) => fx({ distortion: { ...effects.distortion, drive: v } })} decimals={2} />
+          <Knob value={effects.distortion.level} min={0} max={1} label="Level" onChange={(v) => fx({ distortion: { ...effects.distortion, level: v } })} decimals={2} />
         </EffectBlock>
 
         <EffectBlock title="Chorus" enabled={effects.chorus.enabled}
           onToggle={(v) => fx({ chorus: { ...effects.chorus, enabled: v } })}>
-          <Knob value={effects.chorus.rate}  min={0.1} max={5}  label="Rate"  onChange={(v) => fx({ chorus: { ...effects.chorus, rate:  v } })} decimals={2} unit="Hz" />
-          <Knob value={effects.chorus.depth} min={0}   max={1}  label="Depth" onChange={(v) => fx({ chorus: { ...effects.chorus, depth: v } })} decimals={2} />
-          <Knob value={effects.chorus.mix}   min={0}   max={1}  label="Mix"   onChange={(v) => fx({ chorus: { ...effects.chorus, mix:   v } })} decimals={2} />
+          <Knob value={effects.chorus.rate}  min={0.1} max={5} label="Rate"  onChange={(v) => fx({ chorus: { ...effects.chorus, rate:  v } })} decimals={2} unit="Hz" />
+          <Knob value={effects.chorus.depth} min={0}   max={1} label="Depth" onChange={(v) => fx({ chorus: { ...effects.chorus, depth: v } })} decimals={2} />
+          <Knob value={effects.chorus.mix}   min={0}   max={1} label="Mix"   onChange={(v) => fx({ chorus: { ...effects.chorus, mix:   v } })} decimals={2} />
         </EffectBlock>
 
         <EffectBlock title="Phaser" enabled={effects.phaser.enabled}
