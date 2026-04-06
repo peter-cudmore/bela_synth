@@ -47,7 +47,8 @@ enum ParameterType : uint8_t {
     Sustain,
     Release,
     GlideTime,
-    UnisonDetune
+    UnisonDetune,
+    PitchBend
 };
 
 union ParameterValue {

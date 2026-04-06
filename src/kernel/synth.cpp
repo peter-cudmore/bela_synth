@@ -77,11 +77,11 @@ void compare_set(V &current, const V& target) {
     }
 }
 
-// Re-pitch all active voices using current glide position.
+// Re-pitch all active voices using current glide position + pitch bend offset.
 static void repitch_all_voices() {
     for (usize v = 0; v < MAX_VOICES; v++) {
         if (synth.state.amp_env_state[v].phase == ADSR_STATE_SILENT) continue;
-        float note = synth.state.glide_state[v].current_note;
+        float note = synth.state.glide_state[v].current_note + synth.state.pitch_bend_offset;
         update_voice_pitch(note, v,
             &synth.patchConfig.oscillatorArrayConfig,
             synth.voiceConfig.oscillatorVoiceConfig
@@ -145,7 +145,7 @@ void render_into(float* buffer, usize samples, usize channels) {
         // Glide
         GlideState* gs = &synth.state.glide_state[v];
         if (glide_active(gs)) {
-            float note = tick_glide(gs);
+            float note = tick_glide(gs) + synth.state.pitch_bend_offset;
             update_voice_pitch(note, v,
                 &synth.patchConfig.oscillatorArrayConfig,
                 synth.voiceConfig.oscillatorVoiceConfig
@@ -322,6 +322,10 @@ void handle_event(const SynthMessage &msg) {
 
         case ID_OF(Global, NoteEvents):
             handle_note_event(msg.channel, msg.value.noteEvent);
+            break;
+        case ID_OF(Global, PitchBend):
+            synth.state.pitch_bend_offset = msg.value.value_float * synth.patchConfig.pitch_bend_range;
+            repitch_all_voices();
             break;
         default:
             fprintf(stderr, "Unknown message");

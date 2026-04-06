@@ -52,6 +52,19 @@ static void on_note_event(uint8_t channel, midi_byte_t note, midi_byte_t velocit
     }
 }
 
+static void on_pitch_bend(midi_byte_t lsb, midi_byte_t msb) {
+    // 14-bit value: 0–16383, center = 8192. Normalise to -1..+1.
+    int raw = ((int)(msb & 0x7F) << 7) | (int)(lsb & 0x7F);
+    float normalised = ((float)raw - 8192.0f) / 8192.0f;
+
+    SynthMessage msg{};
+    msg.destination       = Global;
+    msg.parameter         = PitchBend;
+    msg.channel           = 0;
+    msg.value.value_float = normalised;
+    midiInterface.send(msg);
+}
+
 static void on_cc_event(uint8_t channel, uint8_t cc, uint8_t value) {
     for (uint8_t i = 0; i < CC_TABLE_LEN; i++) {
         if (cc_table[i].cc != cc) continue;
@@ -102,6 +115,8 @@ void midiMessageCallback(MidiChannelMessage message, void* arg) {
             on_cc_event(message.getChannel(), message.getDataByte(0), message.getDataByte(1));
             break;
         case kmmPitchBend:
+            on_pitch_bend(message.getDataByte(0), message.getDataByte(1));
+            break;
         case kmmPolyphonicKeyPressure:
             break;
         case kmmProgramChange:

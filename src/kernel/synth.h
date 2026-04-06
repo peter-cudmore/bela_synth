@@ -18,6 +18,7 @@ struct PatchConfig {
     SVFConfig filter_config = {};
     GlideConfig glide_config = {};
     float amp_level = 0.8f;
+    float pitch_bend_range = 2.0f;  // semitones
 };
 
 // Per voice config for synth.
@@ -37,6 +38,7 @@ struct VoiceState {
     ADSRState filter_env_state[MAX_VOICES] = {};
     SVFVoiceState filter_state[MAX_VOICES][2] = {};  // [voice][0=L, 1=R]
     GlideState glide_state[MAX_VOICES] = {};
+    float pitch_bend_offset = 0.0f;  // semitones, applied to all active voices
 };
 
 
