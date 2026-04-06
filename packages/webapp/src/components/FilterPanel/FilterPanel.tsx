@@ -20,7 +20,7 @@ export default function FilterPanel() {
   return (
     <Panel title="Filter" className="w-full h-full">
       <div className="flex items-start gap-6">
-        <div className="flex items-start gap-3">
+        <div className="flex items-start gap-3 mt-[44px]">
           <div className="flex flex-col gap-0.5 pt-1">
             {MODES.map((m) => (
               <button

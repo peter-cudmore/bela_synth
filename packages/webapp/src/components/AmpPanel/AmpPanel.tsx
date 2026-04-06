@@ -12,13 +12,15 @@ export default function AmpPanel() {
   return (
     <Panel title="Amp" className="w-full h-full">
       <div className="flex items-start gap-6">
-        <Knob
-          value={amp.level}
-          min={0} max={1}
-          label="Level"
-          onChange={(v) => updateParam((p) => ({ ...p, amp: { ...p.amp, level: v } }))}
-          decimals={2}
-        />
+        <div className="mt-[44px]">
+          <Knob
+            value={amp.level}
+            min={0} max={1}
+            label="Level"
+            onChange={(v) => updateParam((p) => ({ ...p, amp: { ...p.amp, level: v } }))}
+            decimals={2}
+          />
+        </div>
         <div className="border-l border-gray-700 pl-6">
           <EnvelopeEditor
             value={amp.env}
