@@ -51,11 +51,18 @@ export default function OscillatorPanel() {
           </div>
           <div className="flex flex-col gap-2 items-center border-t border-gray-700 pt-2">
             <span className="text-xs text-gray-500 self-start">GLIDE</span>
-            <Toggle
-              value={editingPatch.glide.enabled}
-              label="On"
-              onChange={(v) => updateParam((p) => ({ ...p, glide: { ...p.glide, enabled: v } }))}
-            />
+            <div className="flex gap-3">
+              <Toggle
+                value={editingPatch.glide.enabled}
+                label="On"
+                onChange={(v) => updateParam((p) => ({ ...p, glide: { ...p.glide, enabled: v } }))}
+              />
+              <Toggle
+                value={editingPatch.glide.legato}
+                label="Legato"
+                onChange={(v) => updateParam((p) => ({ ...p, glide: { ...p.glide, legato: v } }))}
+              />
+            </div>
             {editingPatch.glide.enabled && (
               <Knob
                 value={editingPatch.glide.time}

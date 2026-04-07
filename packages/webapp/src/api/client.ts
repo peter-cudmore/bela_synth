@@ -1,4 +1,4 @@
-import type { Patch, PatchSlot } from '@bela/types'
+import type { Config, MidiPort, Patch, PatchSlot } from '@bela/types'
 
 const BASE = '/api'
 
@@ -29,5 +29,13 @@ export const api = {
     get: () => request<Patch>('/parameters'),
     patch: (params: Partial<Patch>) =>
       request<Patch>('/parameters', { method: 'PATCH', body: JSON.stringify(params) }),
+  },
+  config: {
+    get: () => request<Config>('/config'),
+    update: (c: Partial<Config>) =>
+      request<{ ok: boolean }>('/config', { method: 'PUT', body: JSON.stringify(c) }),
+  },
+  midiPorts: {
+    list: () => request<MidiPort[]>('/midi-ports'),
   },
 }

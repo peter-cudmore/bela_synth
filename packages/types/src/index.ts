@@ -36,7 +36,8 @@ export interface UnisonParams {
 
 export interface GlideParams {
   enabled: boolean
-  time: number  // seconds, 0.0–2.0
+  time: number     // seconds, 0.0–2.0
+  legato: boolean
 }
 
 export interface DistortionParams {
@@ -100,6 +101,16 @@ export interface PatchSlot {
   occupied: boolean
 }
 
+export interface Config {
+  midi_port: string
+  patches_dir: string
+}
+
+export interface MidiPort {
+  id: string    // hw:card,device,0
+  name: string  // human-readable label
+}
+
 export const DEFAULT_ENV: EnvParams = {
   attack: 0.01,
   decay: 0.2,
@@ -134,7 +145,7 @@ export const DEFAULT_PATCH: Patch = {
     env: { ...DEFAULT_ENV },
     level: 0.8,
   },
-  glide: { enabled: false, time: 0.1 },
+  glide: { enabled: false, time: 0.1, legato: false },
   effects: {
     distortion: { enabled: false, drive: 0.5, level: 0.8 },
     chorus:     { enabled: false, rate: 1.0, depth: 0.5, mix: 0.3 },

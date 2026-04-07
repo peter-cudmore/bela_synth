@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import type { Patch, PatchSlot } from '@bela/types'
+import type { Config, MidiPort, Patch, PatchSlot } from '@bela/types'
 import { api } from '../api/client.ts'
 
 interface PatchStore {
@@ -8,6 +8,9 @@ interface PatchStore {
   editingPatch: Patch | null
   loading: boolean
   error: string | null
+
+  config: Config | null
+  midiPorts: MidiPort[]
 
   fetchSlots: () => Promise<void>
   loadPatch: (id: number) => Promise<void>
@@ -18,6 +21,10 @@ interface PatchStore {
   setEditingPatch: (patch: Patch) => void
   // Returns a cleanup function
   subscribeToEvents: () => () => void
+
+  fetchConfig: () => Promise<void>
+  updateConfig: (c: Partial<Config>) => Promise<void>
+  fetchMidiPorts: () => Promise<void>
 }
 
 export const usePatchStore = create<PatchStore>((set, get) => ({
@@ -26,6 +33,8 @@ export const usePatchStore = create<PatchStore>((set, get) => ({
   editingPatch: null,
   loading: false,
   error: null,
+  config: null,
+  midiPorts: [],
 
   fetchSlots: async () => {
     set({ loading: true, error: null })
@@ -93,5 +102,33 @@ export const usePatchStore = create<PatchStore>((set, get) => ({
     })
     es.onerror = () => es.close()
     return () => es.close()
+  },
+
+  fetchConfig: async () => {
+    try {
+      const config = await api.config.get()
+      set({ config })
+    } catch (e) {
+      set({ error: String(e) })
+    }
+  },
+
+  updateConfig: async (partial) => {
+    try {
+      await api.config.update(partial)
+      const { config } = get()
+      set({ config: config ? { ...config, ...partial } : null })
+    } catch (e) {
+      set({ error: String(e) })
+    }
+  },
+
+  fetchMidiPorts: async () => {
+    try {
+      const midiPorts = await api.midiPorts.list()
+      set({ midiPorts })
+    } catch (e) {
+      set({ error: String(e) })
+    }
   },
 }))
