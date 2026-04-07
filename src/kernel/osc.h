@@ -48,11 +48,12 @@ void render_osc_into(
 
 // Mix N_UNISON * N_OSCS mono oscillator buffers for one voice into an L/R pair.
 // osc_bufs: pointer to the first of N_UNISON * N_OSCS MonoBuffers (indexed u*N_OSCS+osc).
-// Unison sub-voices are panned symmetrically; N_UNISON=1 produces centre (equal L/R).
+// spread: 0 = all voices centred, 1 = full left-to-right spread; N_UNISON=1 always centres.
 void mix_voice_to_stereo(
     const MonoBuffer* osc_bufs,
     const float* osc_mix,
     usize n_unison,
+    float spread,
     MonoBuffer& out_L,
     MonoBuffer& out_R,
     usize frames);

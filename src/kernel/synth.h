@@ -20,6 +20,7 @@ struct PatchConfig {
     float amp_level = 0.8f;
     float pitch_bend_range = 2.0f;  // semitones
     float unison_detune_cents = 0.0f;
+    float unison_spread = 1.0f;
 };
 
 // Per voice config for synth.

@@ -197,6 +197,7 @@ void mix_voice_to_stereo(
     const MonoBuffer* osc_bufs,
     const float* osc_mix,
     usize n_unison,
+    float spread,
     MonoBuffer& out_L,
     MonoBuffer& out_R,
     usize frames
@@ -210,10 +211,9 @@ void mix_voice_to_stereo(
 
     for (usize u = 0; u < n_unison; u++) {
         // pan: 0 = full left, 1 = full right, 0.5 = centre.
-        // N_UNISON=1 always produces centre.
-        float pan = (n_unison > 1)
-            ? (float)u / (float)(n_unison - 1)
-            : 0.5f;
+        // spread scales the distribution; N_UNISON=1 always centres.
+        float pos = (n_unison > 1) ? (float)u / (float)(n_unison - 1) : 0.5f;
+        float pan = 0.5f + (pos - 0.5f) * spread;
         float gain_L = cosf_neon(pan * (float)M_PI * 0.5f) * scale;
         float gain_R = sinf_neon(pan * (float)M_PI * 0.5f) * scale;
 

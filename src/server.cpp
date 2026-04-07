@@ -10,6 +10,8 @@
 #include <string.h>
 #include <stdlib.h>
 #include <algorithm>
+#include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <glob.h>
 #include <memory>
@@ -234,6 +236,7 @@ struct SSEClient {
     bool                    done = false;
 };
 
+static std::atomic<bool>                        sse_shutdown{false};
 static std::mutex                               sse_registry_mu;
 static std::vector<std::shared_ptr<SSEClient>>  sse_clients;
 
@@ -266,8 +269,10 @@ static void handle_events(const httplib::Request&, httplib::Response& res) {
     res.set_chunked_content_provider("text/event-stream",
         [client](size_t, httplib::DataSink& sink) -> bool {
             std::unique_lock<std::mutex> lk(client->mu);
-            client->cv.wait(lk, [&] { return !client->pending.empty() || client->done; });
-            if (client->done) { sink.done(); return false; }
+            client->cv.wait_for(lk, std::chrono::milliseconds(200),
+                [&] { return !client->pending.empty() || client->done || sse_shutdown.load(); });
+            if (client->done || sse_shutdown.load()) { sink.done(); return false; }
+            if (client->pending.empty()) return true;  // spurious / keepalive tick
             std::string msg = std::move(client->pending);
             lk.unlock();
             return sink.write(msg.c_str(), msg.size());
@@ -316,6 +321,7 @@ void server_init(AppContext* ctx) {
 }
 
 void stop_server() {
+    sse_shutdown.store(true);
     svr.stop();
 }
 

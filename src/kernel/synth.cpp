@@ -175,6 +175,7 @@ void render_into(float* buffer, usize samples, usize channels) {
             osc_bufs + v * N_UNISON * N_OSCS,
             synth.patchConfig.oscillatorArrayConfig.mix,
             N_UNISON,
+            synth.patchConfig.unison_spread,
             voice_L[v], voice_R[v], samples
         );
 
@@ -313,6 +314,9 @@ void handle_Glide_Legato(uint8_t, uint8_t value) {
 void handle_Unison_UnisonDetune(uint8_t, float cents) {
     synth.patchConfig.unison_detune_cents = cents;
     repitch_all_voices();
+}
+void handle_Unison_UnisonSpread(uint8_t, float spread) {
+    synth.patchConfig.unison_spread = spread;
 }
 
 void handle_event(const SynthMessage &msg) {

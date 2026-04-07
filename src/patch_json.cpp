@@ -103,7 +103,8 @@ char* patch_to_json(const Patch& p) {
     cJSON_AddItemToObject(root, "oscillators", oscs);
 
     cJSON* unison = cJSON_CreateObject();
-    cJSON_AddNumberToObject(unison, "detune", (double)p.Unison_UnisonDetune);
+    cJSON_AddNumberToObject(unison, "detune",  (double)p.Unison_UnisonDetune);
+    cJSON_AddNumberToObject(unison, "spread",  (double)p.Unison_UnisonSpread);
     cJSON_AddItemToObject(root, "unison", unison);
 
     cJSON* filter = cJSON_CreateObject();
@@ -202,7 +203,9 @@ bool json_to_patch(const char* json, Patch& p) {
     cJSON* unison = cJSON_GetObjectItemCaseSensitive(root, "unison");
     if (unison && cJSON_IsObject(unison)) {
         p.Unison_UnisonDetune = clampf(
-            (float)get_num(unison, "detune", p.Unison_UnisonDetune), 0.0f, 100.0f);
+            (float)get_num(unison, "detune",  p.Unison_UnisonDetune), 0.0f, 100.0f);
+        p.Unison_UnisonSpread = clampf(
+            (float)get_num(unison, "spread",  p.Unison_UnisonSpread), 0.0f,   1.0f);
     }
 
     cJSON* filter = cJSON_GetObjectItemCaseSensitive(root, "filter");
