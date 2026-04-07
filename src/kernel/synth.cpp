@@ -21,7 +21,8 @@ void start_voice(uint8_t channel, const NoteOnOffEvent event) {
     start_oscillators(event.note, apply_velocity_curve(event.vel), channel,
         &synth.patchConfig.oscillatorArrayConfig,
         synth.voiceConfig.oscillatorVoiceConfig,
-        &synth.state.oscillatorArrayState
+        &synth.state.oscillatorArrayState,
+        synth.patchConfig.unison_detune_cents
     );
     begin_attack(&synth.patchConfig.amp_config,
         synth.voiceConfig.amp_envelopes + channel,
@@ -86,7 +87,8 @@ static void repitch_all_voices() {
         float note = synth.state.glide_state[v].current_note + synth.state.pitch_bend_offset;
         update_voice_pitch(note, v,
             &synth.patchConfig.oscillatorArrayConfig,
-            synth.voiceConfig.oscillatorVoiceConfig
+            synth.voiceConfig.oscillatorVoiceConfig,
+            synth.patchConfig.unison_detune_cents
         );
     }
 }
@@ -150,7 +152,8 @@ void render_into(float* buffer, usize samples, usize channels) {
             float note = tick_glide(gs) + synth.state.pitch_bend_offset;
             update_voice_pitch(note, v,
                 &synth.patchConfig.oscillatorArrayConfig,
-                synth.voiceConfig.oscillatorVoiceConfig
+                synth.voiceConfig.oscillatorVoiceConfig,
+                synth.patchConfig.unison_detune_cents
             );
         }
 
@@ -307,7 +310,10 @@ void handle_Glide_GlideTime(uint8_t, float ms) {
 void handle_Glide_Legato(uint8_t, uint8_t value) {
     synth.patchConfig.glide_config.legato = (value != 0);
 }
-void handle_Unison_UnisonDetune(uint8_t, float) {}
+void handle_Unison_UnisonDetune(uint8_t, float cents) {
+    synth.patchConfig.unison_detune_cents = cents;
+    repitch_all_voices();
+}
 
 void handle_event(const SynthMessage &msg) {
 

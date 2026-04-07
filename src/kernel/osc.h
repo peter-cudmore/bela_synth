@@ -26,11 +26,13 @@ struct OscillatorArrayState {
 };
 
 // Set frequency for a channel (and all its N_UNISON sub-voices).
+// detune_cents: total spread across all sub-voices (0 = no spread).
 void start_oscillators(uint8_t note, float vel,
     usize channel,
     const OscillatorArrayConfig* array_config,
     OscillatorVoiceConfig* voice_config,
-    OscillatorArrayState* state);
+    OscillatorArrayState* state,
+    float detune_cents);
 
 // Render a single oscillator into a MonoBuffer.
 // idx  = channel * N_UNISON * N_OSCS + u * N_OSCS + osc  (flat state/config index)
@@ -67,8 +69,10 @@ void update_frequency(
     OscillatorVoiceConfig* voice_config);
 
 // Update pitch for all N_UNISON sub-voices of a channel (e.g. during glide).
+// detune_cents: total spread across all sub-voices (0 = no spread).
 void update_voice_pitch(
     float note,
     usize channel,
     const OscillatorArrayConfig* array_config,
-    OscillatorVoiceConfig* voice_config);
+    OscillatorVoiceConfig* voice_config,
+    float detune_cents);
