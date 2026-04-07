@@ -25,7 +25,7 @@ export default function PatchEditor() {
   }
 
   return (
-    <div className="flex flex-col gap-4 p-4 w-[960px]">
+    <div className="flex flex-col gap-4 p-4">
       {/* Header */}
       <div className="flex items-center gap-3">
         <span className="text-xs text-gray-500 tabular-nums w-8">
@@ -46,12 +46,14 @@ export default function PatchEditor() {
         </button>
       </div>
 
-      <OscillatorPanel />
-      <div className="flex gap-4 w-full">
-        <div className="flex-1"><FilterPanel /></div>
-        <div className="flex-1"><AmpPanel /></div>
+      <div className="flex gap-4 items-stretch">
+        <OscillatorPanel />
+        <div className="flex flex-col gap-4 w-fit">
+          <FilterPanel />
+          <AmpPanel />
+        </div>
+        <EffectsChain />
       </div>
-      <EffectsChain />
     </div>
   )
 }

@@ -8,7 +8,7 @@ set -e
 BELA_HOST="${1:-bela.local}"
 BELA_USER="root"
 WEBAPP_DIR="$(cd "$(dirname "$0")" && pwd)/packages/webapp"
-REMOTE_PATH="/root/webapp"
+REMOTE_PATH="/root/bass_synth/webapp"
 
 echo "Building webapp..."
 cd "$WEBAPP_DIR"

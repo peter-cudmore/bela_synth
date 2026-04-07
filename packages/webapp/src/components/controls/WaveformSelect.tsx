@@ -13,7 +13,7 @@ const WAVEFORMS: { value: WaveForm; label: string }[] = [
 
 export default function WaveformSelect({ value, onChange }: WaveformSelectProps) {
   return (
-    <div className="flex gap-0.5">
+    <div className="flex flex-col gap-0.5">
       {WAVEFORMS.map((w) => (
         <button
           key={w.value}

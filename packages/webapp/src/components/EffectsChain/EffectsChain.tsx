@@ -32,8 +32,8 @@ export default function EffectsChain() {
     updateParam((p) => ({ ...p, effects: { ...p.effects, ...partial } }))
 
   return (
-    <Panel title="Effects Chain" className="w-full">
-      <div className="flex gap-3">
+    <Panel title="Effects Chain" className="w-fit">
+      <div className="flex flex-col gap-3">
 
         <EffectBlock title="Distortion" enabled={effects.distortion.enabled}
           onToggle={(v) => fx({ distortion: { ...effects.distortion, enabled: v } })}>
@@ -62,13 +62,6 @@ export default function EffectsChain() {
           <Knob value={effects.compressor.ratio}     min={1}   max={20}  label="Ratio" onChange={(v) => fx({ compressor: { ...effects.compressor, ratio:     v } })} decimals={1} />
           <Knob value={effects.compressor.attack}    min={0.001} max={1} label="Atk"   onChange={(v) => fx({ compressor: { ...effects.compressor, attack:    v } })} decimals={3} unit="s" />
           <Knob value={effects.compressor.release}   min={0.01}  max={2} label="Rel"   onChange={(v) => fx({ compressor: { ...effects.compressor, release:   v } })} decimals={2} unit="s" />
-        </EffectBlock>
-
-        <EffectBlock title="Delay" enabled={effects.delay.enabled}
-          onToggle={(v) => fx({ delay: { ...effects.delay, enabled: v } })}>
-          <Knob value={effects.delay.time}     min={0.01} max={2}    label="Time" onChange={(v) => fx({ delay: { ...effects.delay, time:     v } })} decimals={2} unit="s" />
-          <Knob value={effects.delay.feedback} min={0}    max={0.99} label="Fdbk" onChange={(v) => fx({ delay: { ...effects.delay, feedback: v } })} decimals={2} />
-          <Knob value={effects.delay.mix}      min={0}    max={1}    label="Mix"  onChange={(v) => fx({ delay: { ...effects.delay, mix:      v } })} decimals={2} />
         </EffectBlock>
 
       </div>

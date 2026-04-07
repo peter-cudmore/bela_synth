@@ -32,6 +32,7 @@ export interface AmpParams {
 
 export interface UnisonParams {
   detune: number  // cents, 0.0–100.0
+  spread: number  // 0.0–1.0
 }
 
 export interface GlideParams {
@@ -133,7 +134,7 @@ export const DEFAULT_PATCH: Patch = {
     { ...DEFAULT_OSC, level: 0.0 },
     { ...DEFAULT_OSC, level: 0.0 },
   ],
-  unison: { detune: 10 },
+  unison: { detune: 10, spread: 1.0 },
   filter: {
     mode: 'lp',
     cutoff: 2000,

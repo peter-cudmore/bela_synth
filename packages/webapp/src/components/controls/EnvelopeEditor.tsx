@@ -4,11 +4,12 @@ import Knob from './Knob.tsx'
 interface EnvelopeEditorProps {
   value: EnvParams
   onChange: (value: EnvParams) => void
+  horizontal?: boolean
 }
 
 // SVG preview dimensions
-const W = 120
-const H = 36
+const W = 150
+const H = 45
 const PAD = 4
 
 function envelopePath(env: EnvParams): string {
@@ -31,20 +32,34 @@ function envelopePath(env: EnvParams): string {
   return `M ${x0} ${bot} L ${x1.toFixed(1)} ${top} L ${x2.toFixed(1)} ${sustY.toFixed(1)} L ${x3.toFixed(1)} ${sustY.toFixed(1)} L ${x4.toFixed(1)} ${bot}`
 }
 
-export default function EnvelopeEditor({ value, onChange }: EnvelopeEditorProps) {
+export default function EnvelopeEditor({ value, onChange, horizontal = false }: EnvelopeEditorProps) {
+  const graphic = (
+    <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="self-center rounded shrink-0" style={{ background: '#0d0d0f' }}>
+      <path d={envelopePath(value)} fill="none" stroke="#e94560" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
+    </svg>
+  )
+  const knobs = (
+    <div className="flex gap-3 justify-center">
+      <Knob value={value.attack}  min={0.001} max={5}  label="A" onChange={(v) => onChange({ ...value, attack:  v })} decimals={2} unit="s" />
+      <Knob value={value.decay}   min={0.001} max={5}  label="D" onChange={(v) => onChange({ ...value, decay:   v })} decimals={2} unit="s" />
+      <Knob value={value.sustain} min={0}     max={1}  label="S" onChange={(v) => onChange({ ...value, sustain: v })} decimals={2} />
+      <Knob value={value.release} min={0.001} max={10} label="R" onChange={(v) => onChange({ ...value, release: v })} decimals={2} unit="s" />
+    </div>
+  )
+
+  if (horizontal) {
+    return (
+      <div className="flex items-center gap-4">
+        {graphic}
+        {knobs}
+      </div>
+    )
+  }
+
   return (
     <div className="flex flex-col gap-2">
-      {/* Visual preview */}
-      <svg width={W} height={H} viewBox={`0 0 ${W} ${H}`} className="self-center">
-        <path d={envelopePath(value)} fill="none" stroke="#e94560" strokeWidth={1.5} strokeLinejoin="round" strokeLinecap="round" />
-      </svg>
-      {/* Knobs */}
-      <div className="flex gap-3 justify-center">
-        <Knob value={value.attack}  min={0.001} max={5}  label="A" onChange={(v) => onChange({ ...value, attack:  v })} decimals={2} unit="s" />
-        <Knob value={value.decay}   min={0.001} max={5}  label="D" onChange={(v) => onChange({ ...value, decay:   v })} decimals={2} unit="s" />
-        <Knob value={value.sustain} min={0}     max={1}  label="S" onChange={(v) => onChange({ ...value, sustain: v })} decimals={2} />
-        <Knob value={value.release} min={0.001} max={10} label="R" onChange={(v) => onChange({ ...value, release: v })} decimals={2} unit="s" />
-      </div>
+      {graphic}
+      {knobs}
     </div>
   )
 }
