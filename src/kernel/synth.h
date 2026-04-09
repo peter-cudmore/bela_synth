@@ -3,6 +3,7 @@
 #include "adsr.h"
 #include "svf.h"
 #include "glide.h"
+#include "lfo.h"
 #include <messages.hpp>
 
 struct NoteData {
@@ -21,6 +22,9 @@ struct PatchConfig {
     float pitch_bend_range = 2.0f;  // semitones
     float unison_detune_cents = 0.0f;
     float unison_spread = 1.0f;
+    LfoConfig lfo_config = {};
+    ModSlot   mod_slots[N_MOD_SLOTS] = {};
+    float     aftertouch_value = 0.0f;
 };
 
 // Per voice config for synth.
@@ -40,9 +44,14 @@ struct VoiceState {
     ADSRState filter_env_state[MAX_VOICES] = {};
     SVFVoiceState filter_state[MAX_VOICES][2] = {};  // [voice][0=L, 1=R]
     GlideState glide_state[MAX_VOICES] = {};
+    LfoState  lfo_state[MAX_VOICES] = {};
     float pitch_bend_offset = 0.0f;  // semitones, applied to all active voices
 };
 
 
 void handle_event(const SynthMessage& msg);
 void render_into(float* buffer, usize samples, usize channels);
+
+// Thread-safe: queue an LFO config and mod matrix for the RT thread to apply.
+// Call after apply_patch() when loading a patch from the slow path.
+void queue_patch_ext(const LfoConfig& lfo, const ModSlot* slots);

@@ -4,6 +4,8 @@ import OscillatorPanel from '../OscillatorPanel/OscillatorPanel.tsx'
 import FilterPanel from '../FilterPanel/FilterPanel.tsx'
 import AmpPanel from '../AmpPanel/AmpPanel.tsx'
 import EffectsChain from '../EffectsChain/EffectsChain.tsx'
+import LfoPanel from '../LfoPanel/LfoPanel.tsx'
+import ModMatrixPanel from '../ModMatrixPanel/ModMatrixPanel.tsx'
 
 export default function PatchEditor() {
   const { editingPatch, activeSlotId, savePatch, setEditingPatch, loading } = usePatchStore()
@@ -51,6 +53,10 @@ export default function PatchEditor() {
         <div className="flex flex-col gap-4 w-fit">
           <FilterPanel />
           <AmpPanel />
+        </div>
+        <div className="flex flex-col gap-4 w-fit">
+          <LfoPanel />
+          <ModMatrixPanel />
         </div>
         <EffectsChain />
       </div>

@@ -1,6 +1,8 @@
 #include "synth.h"
 #include <Bela.h>
 #include <messages.hpp>
+#include <atomic>
+#include <string.h>
 
 struct Synth {
     PatchConfig patchConfig;
@@ -10,12 +12,75 @@ struct Synth {
 
 Synth synth = {0};
 
+// ---- Helpers ----------------------------------------------------------------
 
-
-float apply_velocity_curve(uint8_t vel) {
-        return static_cast<float>(vel) * (1.0f  /127.0f);
+static float clampf(float v, float lo, float hi) {
+    if (v < lo) return lo;
+    if (v > hi) return hi;
+    return v;
 }
 
+// ---- Parameter ramps (de-zippering) ----------------------------------------
+// Each parameter ramp steps toward target over RAMP_BLOCKS render calls (~3ms).
+
+static const usize RAMP_BLOCKS = 4;
+
+struct ParameterRamp {
+    float* ptr;
+    float  target;
+    float  step;
+};
+
+static ParameterRamp ramp_queue[16];
+static uint8_t       n_ramps = 0;
+
+static void push_ramp(float* ptr, float target) {
+    for (uint8_t i = 0; i < n_ramps; i++) {
+        if (ramp_queue[i].ptr == ptr) {
+            ramp_queue[i].target = target;
+            ramp_queue[i].step   = (target - *ptr) / (float)RAMP_BLOCKS;
+            return;
+        }
+    }
+    if (n_ramps >= 16) { *ptr = target; return; }  // queue full: apply immediately
+    ramp_queue[n_ramps++] = { ptr, target, (target - *ptr) / (float)RAMP_BLOCKS };
+}
+
+// Advance all active ramps by one step. Returns true if any ramp was active.
+static bool drain_ramps() {
+    if (n_ramps == 0) return false;
+    for (uint8_t i = 0; i < n_ramps; ) {
+        ParameterRamp& r = ramp_queue[i];
+        *r.ptr += r.step;
+        bool done = (r.step >= 0.0f) ? (*r.ptr >= r.target) : (*r.ptr <= r.target);
+        if (done) {
+            *r.ptr = r.target;
+            ramp_queue[i] = ramp_queue[--n_ramps];
+        } else {
+            i++;
+        }
+    }
+    return true;
+}
+
+// ---- Pending patch ext (LFO config + mod slots) ----------------------------
+// Written by the slow path (apply_patch); consumed by the RT thread.
+
+static LfoConfig         pending_lfo;
+static ModSlot           pending_slots[N_MOD_SLOTS];
+static std::atomic<bool> patch_ext_pending{false};
+
+void queue_patch_ext(const LfoConfig& lfo, const ModSlot* slots) {
+    pending_lfo = lfo;
+    memcpy(pending_slots, slots, N_MOD_SLOTS * sizeof(ModSlot));
+    patch_ext_pending.store(true, std::memory_order_release);
+}
+
+// ---- Voice helpers ----------------------------------------------------------
+
+float apply_velocity_curve(uint8_t vel) {
+    return static_cast<float>(vel) * (1.0f / 127.0f);
+}
 
 void start_voice(uint8_t channel, const NoteOnOffEvent event) {
     start_oscillators(event.note, apply_velocity_curve(event.vel), channel,
@@ -34,8 +99,10 @@ void start_voice(uint8_t channel, const NoteOnOffEvent event) {
     );
     glide_snap(&synth.state.glide_state[channel], (float)event.note);
     synth.voiceConfig.notes[channel] = {event.note, event.vel};
-}
 
+    if (synth.patchConfig.lfo_config.retrigger)
+        lfo_retrigger(&synth.state.lfo_state[channel]);
+}
 
 void handle_note_event(uint8_t channel, NoteOnOffEvent event) {
     if (channel >= MAX_VOICES) return;
@@ -60,27 +127,17 @@ void handle_note_event(uint8_t channel, NoteOnOffEvent event) {
     }
 }
 
-
-
-void update_osc(uint8_t osc) {
-
-};
+void update_osc(uint8_t osc) {};
 
 template<typename V, typename F>
 void compare_set_and_update(V &current, const V& target, F fn) {
-    if (current != target) {
-        current = target;
-        fn();
-    }
+    if (current != target) { current = target; fn(); }
 }
 template<typename V>
 void compare_set(V &current, const V& target) {
-    if (current != target) {
-        current = target;
-    }
+    if (current != target) { current = target; }
 }
 
-// Re-pitch all active voices using current glide position + pitch bend offset.
 static void repitch_all_voices() {
     for (usize v = 0; v < MAX_VOICES; v++) {
         if (synth.state.amp_env_state[v].phase == ADSR_STATE_SILENT) continue;
@@ -93,49 +150,27 @@ static void repitch_all_voices() {
     }
 }
 
-struct ParameterTick {
-    Section section;
-    ParameterType parameter;
-    float target;
-    float step;
-};
-
-struct SlowLoopUpdates {
-
-    uint8_t n = 0;
-};
-
-void handle_osc_event(uint8_t osc, ParameterType p, ParameterValue v) {
-    auto &config = synth.patchConfig.oscillatorArrayConfig;
-
-    switch (p) {
-        case Waveform:
-            config.kind[osc] = v.value_WaveformEnum;
-            break;
-        case Fine:
-            compare_set_and_update(config.fine[osc],v.pct,
-                [&]() {repitch_all_voices();}
-            );
-            break;
-        case Coarse:
-            compare_set_and_update(config.coarse[osc],(int) v.value_int8_t,
-                [&]() {repitch_all_voices();}
-            );
-            break;
-        case Mix:
-            compare_set(config.mix[osc],v.pct);
-        default:
-            break;
-    }
-
-
-}
+// ---- Render -----------------------------------------------------------------
 
 void render_into(float* buffer, usize samples, usize channels) {
     static MonoBuffer osc_bufs[MAX_VOICES * N_UNISON * N_OSCS];
     static MonoBuffer voice_L[MAX_VOICES];
     static MonoBuffer voice_R[MAX_VOICES];
-    static float env_buf[MAX_FRAMES];
+    static float      env_buf[MAX_FRAMES];
+    static float      lfo_buf[MAX_FRAMES];
+
+    // Apply any pending LFO config / mod slots from the slow path.
+    if (patch_ext_pending.load(std::memory_order_acquire)) {
+        synth.patchConfig.lfo_config = pending_lfo;
+        memcpy(synth.patchConfig.mod_slots, pending_slots, sizeof(pending_slots));
+        patch_ext_pending.store(false, std::memory_order_relaxed);
+    }
+
+    // Advance parameter ramps (de-zippering). If any ramp touched filter params,
+    // refresh SVF coefficients before the render loop.
+    if (drain_ramps())
+        update_svf_coeffs(&synth.patchConfig.filter_config,
+                          synth.patchConfig.filter_config.cutoff);
 
     for (usize v = 0; v < MAX_VOICES; v++) {
         if (synth.state.amp_env_state[v].phase == ADSR_STATE_SILENT) {
@@ -146,18 +181,50 @@ void render_into(float* buffer, usize samples, usize channels) {
             continue;
         }
 
-        // Glide
-        GlideState* gs = &synth.state.glide_state[v];
-        if (glide_active(gs)) {
-            float note = tick_glide(gs) + synth.state.pitch_bend_offset;
-            update_voice_pitch(note, v,
-                &synth.patchConfig.oscillatorArrayConfig,
-                synth.voiceConfig.oscillatorVoiceConfig,
-                synth.patchConfig.unison_detune_cents
-            );
+        // --- LFO ---
+        render_lfo_into(&synth.patchConfig.lfo_config,
+                        &synth.state.lfo_state[v], lfo_buf, samples);
+        float lfo_mean = 0.0f;
+        for (usize i = 0; i < samples; i++) lfo_mean += lfo_buf[i];
+        lfo_mean /= (float)samples;
+
+        // --- Mod matrix ---
+        float pitch_norm = ((float)synth.voiceConfig.notes[v].midi_note - 60.0f) / 60.0f;
+        float vel_norm   = (float)synth.voiceConfig.notes[v].velocity / 127.0f;
+
+        float mod_accum[N_MOD_TARGETS] = {};
+        for (usize s = 0; s < N_MOD_SLOTS; s++) {
+            const ModSlot& slot = synth.patchConfig.mod_slots[s];
+            if (slot.amount == 0.0f) continue;
+            float src = 0.0f;
+            switch (slot.source) {
+                case MOD_PITCH:      src = pitch_norm; break;
+                case MOD_VELOCITY:   src = vel_norm;   break;
+                case MOD_AFTERTOUCH: src = synth.patchConfig.aftertouch_value; break;
+                case MOD_LFO:        src = lfo_mean;   break;
+            }
+            float& acc = mod_accum[slot.target];
+            acc = clampf(acc + src * slot.amount, -1.0f, 1.0f);
         }
 
-        // Render all oscillators for this voice into their own mono buffers.
+        // --- Glide + pitch modulation ---
+        GlideState* gs = &synth.state.glide_state[v];
+        bool was_gliding = glide_active(gs);
+        float base_note  = was_gliding ? tick_glide(gs) : gs->current_note;
+
+        if (was_gliding || mod_accum[MOD_OSC_PITCH] != 0.0f || mod_accum[MOD_UNISON_DETUNE] != 0.0f) {
+            float eff_detune = clampf(
+                synth.patchConfig.unison_detune_cents + mod_accum[MOD_UNISON_DETUNE] * 100.0f,
+                0.0f, 100.0f);
+            update_voice_pitch(
+                base_note + synth.state.pitch_bend_offset + mod_accum[MOD_OSC_PITCH] * 24.0f,
+                v,
+                &synth.patchConfig.oscillatorArrayConfig,
+                synth.voiceConfig.oscillatorVoiceConfig,
+                eff_detune);
+        }
+
+        // --- Oscillators ---
         for (usize u = 0; u < N_UNISON; u++) {
             for (usize osc = 0; osc < N_OSCS; osc++) {
                 usize idx = v * N_UNISON * N_OSCS + u * N_OSCS + osc;
@@ -170,7 +237,6 @@ void render_into(float* buffer, usize samples, usize channels) {
             }
         }
 
-        // Mix oscillators and unison sub-voices to a stereo pair.
         mix_voice_to_stereo(
             osc_bufs + v * N_UNISON * N_OSCS,
             synth.patchConfig.oscillatorArrayConfig.mix,
@@ -179,26 +245,33 @@ void render_into(float* buffer, usize samples, usize channels) {
             voice_L[v], voice_R[v], samples
         );
 
-        // Filter envelope + SVF (independent state for L and R).
+        // --- Filter (with modulated cutoff/resonance) ---
         render_adsr_into(
             &synth.voiceConfig.filter_envelopes[v],
             &synth.state.filter_env_state[v],
             env_buf, samples
         );
-        render_svf(&synth.patchConfig.filter_config, env_buf,
-                   &synth.state.filter_state[v][0], voice_L[v].samples, samples);
-        render_svf(&synth.patchConfig.filter_config, env_buf,
-                   &synth.state.filter_state[v][1], voice_R[v].samples, samples);
+        SVFConfig voice_filter = synth.patchConfig.filter_config;
+        voice_filter.cutoff = clampf(
+            synth.patchConfig.filter_config.cutoff + mod_accum[MOD_FILTER_CUTOFF] * 19980.0f,
+            20.0f, 20000.0f);
+        float eff_res = clampf(
+            synth.patchConfig.filter_config.resonance + mod_accum[MOD_FILTER_RESONANCE],
+            0.0f, 1.0f);
+        voice_filter.k = 2.0f - 2.0f * eff_res;
+        render_svf(&voice_filter, env_buf, &synth.state.filter_state[v][0], voice_L[v].samples, samples);
+        render_svf(&voice_filter, env_buf, &synth.state.filter_state[v][1], voice_R[v].samples, samples);
 
-        // Amp envelope.
+        // --- Amp envelope ---
         render_adsr_into(
             &synth.voiceConfig.amp_envelopes[v],
             &synth.state.amp_env_state[v],
             env_buf, samples
         );
+        float eff_amp = clampf(1.0f + mod_accum[MOD_AMP_LEVEL], 0.0f, 2.0f);
         for (usize i = 0; i < samples; i++) {
-            voice_L[v].samples[i] *= env_buf[i];
-            voice_R[v].samples[i] *= env_buf[i];
+            voice_L[v].samples[i] *= env_buf[i] * eff_amp;
+            voice_R[v].samples[i] *= env_buf[i] * eff_amp;
         }
     }
 
@@ -210,14 +283,14 @@ void render_into(float* buffer, usize samples, usize channels) {
             L += voice_L[v].samples[i];
             R += voice_R[v].samples[i];
         }
-        L *= amp_level;
-        R *= amp_level;
-        *buffer++ = L;
-        *buffer++ = R;
+        *buffer++ = L * amp_level;
+        *buffer++ = R * amp_level;
     }
 }
 
-#define ID_OF(SECTION, PARAM) ((((uint16_t) PARAM)  << 8) | SECTION)
+// ---- Message dispatch -------------------------------------------------------
+
+#define ID_OF(SECTION, PARAM) ((((uint16_t) PARAM) << 8) | SECTION)
 #define xstr(a) str(a)
 #define str(a) #a
 
@@ -230,7 +303,6 @@ void handle_Osc2_Waveform(uint8_t, WaveformEnum waveform) {
 void handle_Osc3_Waveform(uint8_t, WaveformEnum waveform) {
     synth.patchConfig.oscillatorArrayConfig.kind[2] = waveform;
 }
-
 void handle_Filter_Mode(uint8_t, FilterModeEnum mode) {
     synth.patchConfig.filter_config.mode = mode;
 }
@@ -243,7 +315,7 @@ void handle_Osc1_Fine(uint8_t, int8_t cents) {
     repitch_all_voices();
 }
 void handle_Osc1_Gain(uint8_t, float level) {
-    synth.patchConfig.oscillatorArrayConfig.mix[0] = level;
+    push_ramp(&synth.patchConfig.oscillatorArrayConfig.mix[0], level);
 }
 void handle_Osc2_Coarse(uint8_t, int8_t semitones) {
     synth.patchConfig.oscillatorArrayConfig.coarse[1] = (int)semitones;
@@ -254,7 +326,7 @@ void handle_Osc2_Fine(uint8_t, int8_t cents) {
     repitch_all_voices();
 }
 void handle_Osc2_Gain(uint8_t, float level) {
-    synth.patchConfig.oscillatorArrayConfig.mix[1] = level;
+    push_ramp(&synth.patchConfig.oscillatorArrayConfig.mix[1], level);
 }
 void handle_Osc3_Coarse(uint8_t, int8_t semitones) {
     synth.patchConfig.oscillatorArrayConfig.coarse[2] = (int)semitones;
@@ -265,18 +337,16 @@ void handle_Osc3_Fine(uint8_t, int8_t cents) {
     repitch_all_voices();
 }
 void handle_Osc3_Gain(uint8_t, float level) {
-    synth.patchConfig.oscillatorArrayConfig.mix[2] = level;
+    push_ramp(&synth.patchConfig.oscillatorArrayConfig.mix[2], level);
 }
 void handle_Filter_Resonance(uint8_t, float res) {
-    synth.patchConfig.filter_config.resonance = res;
-    update_svf_coeffs(&synth.patchConfig.filter_config, synth.patchConfig.filter_config.cutoff);
+    push_ramp(&synth.patchConfig.filter_config.resonance, res);
 }
 void handle_Amp_Gain(uint8_t, float level) {
-    synth.patchConfig.amp_level = level;
+    push_ramp(&synth.patchConfig.amp_level, level);
 }
 void handle_Filter_Cutoff(uint8_t, float cutoff) {
-    synth.patchConfig.filter_config.cutoff = cutoff;
-    update_svf_coeffs(&synth.patchConfig.filter_config, cutoff);
+    push_ramp(&synth.patchConfig.filter_config.cutoff, cutoff);
 }
 void handle_Filter_Attack(uint8_t, float ms) {
     synth.patchConfig.filter_config.env_config.attack = ms;
@@ -320,21 +390,17 @@ void handle_Unison_UnisonSpread(uint8_t, float spread) {
 }
 
 void handle_event(const SynthMessage &msg) {
-
     switch (ID_OF(msg.destination, msg.parameter)) {
 #define ENTRY(CC, SECTION, PARAM, KLASS, VALUE, MIN, MAX, SCALE)            \
-    case ID_OF(SECTION, PARAM):{                                             \
-        KLASS value = msg.value.value##_##KLASS;                           \
-        if ((MIN <= value) && (MAX >= value)){                              \
-           handle_##SECTION##_##PARAM(msg.channel, value);                      \
-    } else { fprintf(stderr, "Invalid msg %s-%s", str(SECTION), str(PARAM));}     \
-        break; \
-        }      \
-
+    case ID_OF(SECTION, PARAM): {                                            \
+        KLASS value = msg.value.value##_##KLASS;                             \
+        if ((MIN <= value) && (MAX >= value)) {                              \
+            handle_##SECTION##_##PARAM(msg.channel, value);                  \
+        } else { fprintf(stderr, "Invalid msg %s-%s", str(SECTION), str(PARAM)); } \
+        break;                                                               \
+    }
     PARAMETERS
-
 #undef ENTRY
-
         case ID_OF(Global, NoteEvents):
             handle_note_event(msg.channel, msg.value.noteEvent);
             break;

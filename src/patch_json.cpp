@@ -18,6 +18,71 @@ static float clampf(float v, float lo, float hi) {
     return v;
 }
 
+static const char* lfo_waveform_name(LfoWaveform w) {
+    switch (w) {
+        case LFO_TRI: return "tri";
+        case LFO_SAW: return "saw";
+        case LFO_SQR: return "sqr";
+        default:      return "sin";
+    }
+}
+
+static LfoWaveform lfo_waveform_from_str(const char* s) {
+    if (!s)                    return LFO_SIN;
+    if (strcmp(s, "tri") == 0) return LFO_TRI;
+    if (strcmp(s, "saw") == 0) return LFO_SAW;
+    if (strcmp(s, "sqr") == 0) return LFO_SQR;
+    return LFO_SIN;
+}
+
+static const char* mod_source_name(ModSource src) {
+    switch (src) {
+        case MOD_PITCH:      return "pitch";
+        case MOD_VELOCITY:   return "velocity";
+        case MOD_AFTERTOUCH: return "aftertouch";
+        default:             return "lfo";
+    }
+}
+
+static ModSource mod_source_from_str(const char* s) {
+    if (!s)                           return MOD_LFO;
+    if (strcmp(s, "pitch") == 0)      return MOD_PITCH;
+    if (strcmp(s, "velocity") == 0)   return MOD_VELOCITY;
+    if (strcmp(s, "aftertouch") == 0) return MOD_AFTERTOUCH;
+    return MOD_LFO;
+}
+
+static const char* mod_target_name(ModTarget t) {
+    switch (t) {
+        case MOD_FILTER_CUTOFF:    return "filter_cutoff";
+        case MOD_FILTER_RESONANCE: return "filter_resonance";
+        case MOD_OSC_PITCH:        return "osc_pitch";
+        case MOD_OSC_GAIN:         return "osc_gain";
+        case MOD_AMP_LEVEL:        return "amp_level";
+        case MOD_UNISON_DETUNE:    return "unison_detune";
+        case MOD_ENV_ATTACK:       return "env_attack";
+        case MOD_ENV_DECAY:        return "env_decay";
+        case MOD_ENV_SUSTAIN:      return "env_sustain";
+        case MOD_ENV_RELEASE:      return "env_release";
+        default:                   return "filter_cutoff";
+    }
+}
+
+static ModTarget mod_target_from_str(const char* s) {
+    if (!s)                                   return MOD_FILTER_CUTOFF;
+    if (strcmp(s, "filter_cutoff") == 0)      return MOD_FILTER_CUTOFF;
+    if (strcmp(s, "filter_resonance") == 0)   return MOD_FILTER_RESONANCE;
+    if (strcmp(s, "osc_pitch") == 0)          return MOD_OSC_PITCH;
+    if (strcmp(s, "osc_gain") == 0)           return MOD_OSC_GAIN;
+    if (strcmp(s, "amp_level") == 0)          return MOD_AMP_LEVEL;
+    if (strcmp(s, "unison_detune") == 0)      return MOD_UNISON_DETUNE;
+    if (strcmp(s, "env_attack") == 0)         return MOD_ENV_ATTACK;
+    if (strcmp(s, "env_decay") == 0)          return MOD_ENV_DECAY;
+    if (strcmp(s, "env_sustain") == 0)        return MOD_ENV_SUSTAIN;
+    if (strcmp(s, "env_release") == 0)        return MOD_ENV_RELEASE;
+    return MOD_FILTER_CUTOFF;
+}
+
 static int8_t clampi8(int v, int lo, int hi) {
     if (v < lo) return (int8_t)lo;
     if (v > hi) return (int8_t)hi;
@@ -130,6 +195,26 @@ char* patch_to_json(const Patch& p) {
 
     cJSON_AddItemToObject(root, "effects", make_effects_stub());
 
+    // LFO
+    cJSON* lfo = cJSON_CreateObject();
+    cJSON_AddStringToObject(lfo, "waveform", lfo_waveform_name(p.lfo_config.waveform));
+    cJSON_AddNumberToObject(lfo, "rate_hz",  (double)p.lfo_config.rate_hz);
+    cJSON_AddBoolToObject(lfo, "sync",       p.lfo_config.sync      ? 1 : 0);
+    cJSON_AddBoolToObject(lfo, "retrigger",  p.lfo_config.retrigger ? 1 : 0);
+    cJSON_AddItemToObject(root, "lfo", lfo);
+
+    // Mod matrix — only write active slots (amount != 0)
+    cJSON* slots = cJSON_CreateArray();
+    for (int i = 0; i < N_MOD_SLOTS; i++) {
+        if (p.mod_slots[i].amount == 0.0f) continue;
+        cJSON* slot = cJSON_CreateObject();
+        cJSON_AddStringToObject(slot, "source", mod_source_name(p.mod_slots[i].source));
+        cJSON_AddStringToObject(slot, "target", mod_target_name(p.mod_slots[i].target));
+        cJSON_AddNumberToObject(slot, "amount", (double)p.mod_slots[i].amount);
+        cJSON_AddItemToArray(slots, slot);
+    }
+    cJSON_AddItemToObject(root, "mod_matrix", slots);
+
     char* result = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     return result;
@@ -235,6 +320,32 @@ bool json_to_patch(const char* json, Patch& p) {
     }
 
     // effects: not yet implemented — ignored on input
+
+    // LFO
+    cJSON* lfo = cJSON_GetObjectItemCaseSensitive(root, "lfo");
+    if (lfo && cJSON_IsObject(lfo)) {
+        p.lfo_config.waveform  = lfo_waveform_from_str(get_str(lfo, "waveform"));
+        p.lfo_config.rate_hz   = clampf((float)get_num(lfo, "rate_hz", p.lfo_config.rate_hz), 0.01f, 20.0f);
+        p.lfo_config.sync      = get_bool_val(lfo, "sync",      0) != 0;
+        p.lfo_config.retrigger = get_bool_val(lfo, "retrigger", 0) != 0;
+    }
+
+    // Mod matrix
+    cJSON* slots = cJSON_GetObjectItemCaseSensitive(root, "mod_matrix");
+    if (slots && cJSON_IsArray(slots)) {
+        int n = 0;
+        cJSON* slot;
+        cJSON_ArrayForEach(slot, slots) {
+            if (n >= N_MOD_SLOTS) break;
+            p.mod_slots[n].source = mod_source_from_str(get_str(slot, "source"));
+            p.mod_slots[n].target = mod_target_from_str(get_str(slot, "target"));
+            p.mod_slots[n].amount = clampf((float)get_num(slot, "amount", 0.0), -1.0f, 1.0f);
+            n++;
+        }
+        // Zero out any remaining slots
+        for (; n < N_MOD_SLOTS; n++)
+            p.mod_slots[n] = ModSlot{};
+    }
 
     cJSON_Delete(root);
     return true;

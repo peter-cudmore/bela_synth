@@ -108,9 +108,42 @@ struct SynthMessage {
     ENTRY(78,   Unison,  UnisonSpread, float,         1.0f,    0.0f,    1.0f,     SCALE_Lin)
 
 
+// ---- LFO ------------------------------------------------------------------
+
+enum LfoWaveform : uint8_t { LFO_SIN, LFO_TRI, LFO_SAW, LFO_SQR };
+
+struct LfoConfig {
+    LfoWaveform waveform  = LFO_SIN;
+    float       rate_hz   = 1.0f;
+    bool        sync      = false;
+    bool        retrigger = false;
+};
+
+// ---- Mod matrix -----------------------------------------------------------
+
+enum ModSource : uint8_t { MOD_PITCH, MOD_VELOCITY, MOD_AFTERTOUCH, MOD_LFO };
+enum ModTarget : uint8_t {
+    MOD_FILTER_CUTOFF, MOD_FILTER_RESONANCE,
+    MOD_OSC_PITCH, MOD_OSC_GAIN, MOD_AMP_LEVEL, MOD_UNISON_DETUNE,
+    MOD_ENV_ATTACK, MOD_ENV_DECAY, MOD_ENV_SUSTAIN, MOD_ENV_RELEASE,
+    N_MOD_TARGETS
+};
+
+#define N_MOD_SLOTS 8
+
+struct ModSlot {
+    ModSource source = MOD_LFO;
+    ModTarget target = MOD_FILTER_CUTOFF;
+    float     amount = 0.0f;   // bipolar ±1.0; 0 = inactive
+};
+
+// ---- Patch ----------------------------------------------------------------
+
 struct Patch {
 #define ENTRY(CC, SECTION, NAME, KLASS, VALUE, MIN, MAX, SCALE) KLASS SECTION##_##NAME = VALUE;
     PARAMETERS
 #undef ENTRY
-    char name[32] = "Init";
+    char      name[32]              = "Init";
+    ModSlot   mod_slots[N_MOD_SLOTS] = {};
+    LfoConfig lfo_config             = {};
 };

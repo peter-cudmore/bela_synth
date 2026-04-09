@@ -85,6 +85,34 @@ export interface EffectsParams {
   delay: DelayParams
 }
 
+// ---- LFO ------------------------------------------------------------------
+
+export type LfoWaveform = 'sin' | 'tri' | 'saw' | 'sqr'
+
+export interface LfoConfig {
+  waveform: LfoWaveform
+  rate_hz: number   // 0.01–20 Hz
+  sync: boolean
+  retrigger: boolean
+}
+
+// ---- Mod matrix -----------------------------------------------------------
+
+export type ModSource = 'pitch' | 'velocity' | 'aftertouch' | 'lfo'
+
+export type ModTarget =
+  | 'filter_cutoff' | 'filter_resonance'
+  | 'osc_pitch' | 'osc_gain' | 'amp_level' | 'unison_detune'
+  | 'env_attack' | 'env_decay' | 'env_sustain' | 'env_release'
+
+export interface ModSlot {
+  source: ModSource
+  target: ModTarget
+  amount: number  // bipolar -1.0..+1.0
+}
+
+// ---- Patch ----------------------------------------------------------------
+
 export interface Patch {
   name: string
   oscillators: [OscParams, OscParams, OscParams]
@@ -93,6 +121,8 @@ export interface Patch {
   amp: AmpParams
   glide: GlideParams
   effects: EffectsParams
+  lfo: LfoConfig
+  mod_matrix: ModSlot[]
 }
 
 // Patch slot in the browser — may be empty
@@ -127,6 +157,13 @@ export const DEFAULT_OSC: OscParams = {
   fine: 0,
 }
 
+export const DEFAULT_LFO: LfoConfig = {
+  waveform: 'sin',
+  rate_hz: 1.0,
+  sync: false,
+  retrigger: false,
+}
+
 export const DEFAULT_PATCH: Patch = {
   name: 'Init',
   oscillators: [
@@ -147,6 +184,8 @@ export const DEFAULT_PATCH: Patch = {
     level: 0.8,
   },
   glide: { enabled: false, time: 0.1, legato: false },
+  lfo: { ...DEFAULT_LFO },
+  mod_matrix: [],
   effects: {
     distortion: { enabled: false, drive: 0.5, level: 0.8 },
     chorus:     { enabled: false, rate: 1.0, depth: 0.5, mix: 0.3 },

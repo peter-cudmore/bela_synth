@@ -12,7 +12,7 @@ REMOTE_PATH="/root/bass_synth/webapp"
 
 echo "Building webapp..."
 cd "$WEBAPP_DIR"
-npm run build
+npx pnpm run build
 
 echo "Deploying to ${BELA_USER}@${BELA_HOST}:${REMOTE_PATH}..."
 ssh "${BELA_USER}@${BELA_HOST}" "mkdir -p ${REMOTE_PATH}"
