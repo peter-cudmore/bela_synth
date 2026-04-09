@@ -1,0 +1,157 @@
+export type WaveForm = 'saw' | 'square' | 'sine'
+
+export interface OscParams {
+  waveform: WaveForm
+  level: number    // 0.0–1.0
+  octave: number   // -2–+2
+  semi: number     // -12–+12
+  fine: number     // -100–+100 cents
+}
+
+export interface EnvParams {
+  attack: number   // seconds
+  decay: number    // seconds
+  sustain: number  // 0.0–1.0
+  release: number  // seconds
+}
+
+export type FilterMode = 'lp' | 'hp'
+
+export interface FilterParams {
+  mode: FilterMode
+  cutoff: number      // Hz
+  resonance: number   // 0.0–1.0
+  env: EnvParams
+  envAmount: number   // -1.0–1.0
+}
+
+export interface AmpParams {
+  env: EnvParams
+  level: number  // 0.0–1.0
+}
+
+export interface UnisonParams {
+  detune: number  // cents, 0.0–100.0
+  spread: number  // 0.0–1.0
+}
+
+export interface GlideParams {
+  enabled: boolean
+  time: number     // seconds, 0.0–2.0
+  legato: boolean
+}
+
+export interface DistortionParams {
+  enabled: boolean
+  drive: number  // 0.0–1.0
+  level: number  // 0.0–1.0
+}
+
+export interface ChorusParams {
+  enabled: boolean
+  rate: number   // Hz, 0.1–5.0
+  depth: number  // 0.0–1.0
+  mix: number    // 0.0–1.0
+}
+
+export interface PhaserParams {
+  enabled: boolean
+  rate: number      // Hz, 0.1–5.0
+  depth: number     // 0.0–1.0
+  feedback: number  // 0.0–1.0
+  mix: number       // 0.0–1.0
+}
+
+export interface CompressorParams {
+  enabled: boolean
+  threshold: number  // dB, -60–0
+  ratio: number      // 1–20
+  attack: number     // seconds
+  release: number    // seconds
+}
+
+export interface DelayParams {
+  enabled: boolean
+  time: number      // seconds, 0.0–2.0
+  feedback: number  // 0.0–1.0
+  mix: number       // 0.0–1.0
+}
+
+export interface EffectsParams {
+  distortion: DistortionParams
+  chorus: ChorusParams
+  phaser: PhaserParams
+  compressor: CompressorParams
+  delay: DelayParams
+}
+
+export interface Patch {
+  name: string
+  oscillators: [OscParams, OscParams, OscParams]
+  unison: UnisonParams
+  filter: FilterParams
+  amp: AmpParams
+  glide: GlideParams
+  effects: EffectsParams
+}
+
+// Patch slot in the browser — may be empty
+export interface PatchSlot {
+  id: number        // 0–127
+  name: string | null
+  occupied: boolean
+}
+
+export interface Config {
+  midi_port: string
+  patches_dir: string
+}
+
+export interface MidiPort {
+  id: string    // hw:card,device,0
+  name: string  // human-readable label
+}
+
+export const DEFAULT_ENV: EnvParams = {
+  attack: 0.01,
+  decay: 0.2,
+  sustain: 0.7,
+  release: 0.3,
+}
+
+export const DEFAULT_OSC: OscParams = {
+  waveform: 'saw',
+  level: 1.0,
+  octave: 0,
+  semi: 0,
+  fine: 0,
+}
+
+export const DEFAULT_PATCH: Patch = {
+  name: 'Init',
+  oscillators: [
+    { ...DEFAULT_OSC },
+    { ...DEFAULT_OSC, level: 0.0 },
+    { ...DEFAULT_OSC, level: 0.0 },
+  ],
+  unison: { detune: 10, spread: 1.0 },
+  filter: {
+    mode: 'lp',
+    cutoff: 2000,
+    resonance: 0.3,
+    env: { ...DEFAULT_ENV },
+    envAmount: 0.5,
+  },
+  amp: {
+    env: { ...DEFAULT_ENV },
+    level: 0.8,
+  },
+  glide: { enabled: false, time: 0.1, legato: false },
+  effects: {
+    distortion: { enabled: false, drive: 0.5, level: 0.8 },
+    chorus:     { enabled: false, rate: 1.0, depth: 0.5, mix: 0.3 },
+    phaser:     { enabled: false, rate: 0.5, depth: 0.5, feedback: 0.5, mix: 0.3 },
+    compressor: { enabled: false, threshold: -12, ratio: 4, attack: 0.01, release: 0.1 },
+    delay:      { enabled: false, time: 0.375, feedback: 0.4, mix: 0.3 },
+  },
+}
