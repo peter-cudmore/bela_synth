@@ -55,3 +55,7 @@ void render_into(float* buffer, usize samples, usize channels);
 // Thread-safe: queue an LFO config and mod matrix for the RT thread to apply.
 // Call after apply_patch() when loading a patch from the slow path.
 void queue_patch_ext(const LfoConfig& lfo, const ModSlot* slots);
+
+// Thread-safe: update the tempo used for LFO sync. Called from the MIDI thread
+// on receipt of MIDI clock ticks (0xF8).
+void synth_set_tempo(float bpm);

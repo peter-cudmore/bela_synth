@@ -1,8 +1,10 @@
 #include "midi_io.h"
 #include "app_context.h"
 #include "server.h"
+#include "kernel/synth.h"
 #include <messages.hpp>
 #include "../external/include/libraries/Midi/Midi.h"
+#include <chrono>
 
 // --- CC lookup table --------------------------------------------------------
 
@@ -87,6 +89,26 @@ static void apply_cc_to_patch(Section section, ParameterType param, float scaled
 }
 #undef CC_PATCH_ID
 
+// MIDI clock: 24 ticks per beat. Compute BPM from the last two tick intervals
+// and forward to the synth via synth_set_tempo.
+static void on_midi_clock() {
+    using clock = std::chrono::steady_clock;
+    static clock::time_point last_tick{};
+    static float             smooth_bpm = 120.0f;
+
+    clock::time_point now = clock::now();
+    if (last_tick != clock::time_point{}) {
+        float interval_s = std::chrono::duration<float>(now - last_tick).count();
+        if (interval_s > 0.0f && interval_s < 2.0f) {  // ignore stale/implausible gaps
+            float raw_bpm = 60.0f / (interval_s * 24.0f);
+            // One-pole smoothing (τ ≈ 4 ticks) to avoid jitter.
+            smooth_bpm = 0.75f * smooth_bpm + 0.25f * raw_bpm;
+            synth_set_tempo(smooth_bpm);
+        }
+    }
+    last_tick = now;
+}
+
 static void on_cc_event(AppContext* ctx, uint8_t channel, uint8_t cc, uint8_t value) {
     for (uint8_t i = 0; i < CC_TABLE_LEN; i++) {
         if (cc_table[i].cc != cc) continue;
@@ -150,7 +172,12 @@ void midiMessageCallback(MidiChannelMessage message, void* arg) {
                                            ctx->patch_bank.current);
             break;
         case kmmChannelPressure:
+            break;
         case kmmSystem:
+            // 0xF8 = MIDI clock tick (24 per beat)
+            if (message.getStatusByte() == 0xF8)
+                on_midi_clock();
+            break;
         case kmmNone:
         case kmmAny:
             break;

@@ -70,6 +70,15 @@ static LfoConfig         pending_lfo;
 static ModSlot           pending_slots[N_MOD_SLOTS];
 static std::atomic<bool> patch_ext_pending{false};
 
+// ---- Tempo (for LFO sync) --------------------------------------------------
+// Written by the MIDI thread on clock ticks; read by the RT thread.
+
+static std::atomic<float> s_tempo_bpm{120.0f};
+
+void synth_set_tempo(float bpm) {
+    s_tempo_bpm.store(bpm, std::memory_order_relaxed);
+}
+
 void queue_patch_ext(const LfoConfig& lfo, const ModSlot* slots) {
     pending_lfo = lfo;
     memcpy(pending_slots, slots, N_MOD_SLOTS * sizeof(ModSlot));
@@ -181,9 +190,13 @@ void render_into(float* buffer, usize samples, usize channels) {
             continue;
         }
 
-        // --- LFO ---
-        render_lfo_into(&synth.patchConfig.lfo_config,
-                        &synth.state.lfo_state[v], lfo_buf, samples);
+        // --- LFO (with optional tempo sync) ---
+        LfoConfig eff_lfo = synth.patchConfig.lfo_config;
+        if (eff_lfo.sync) {
+            float bpm = s_tempo_bpm.load(std::memory_order_relaxed);
+            eff_lfo.rate_hz = eff_lfo.rate_hz * (bpm / 60.0f);
+        }
+        render_lfo_into(&eff_lfo, &synth.state.lfo_state[v], lfo_buf, samples);
         float lfo_mean = 0.0f;
         for (usize i = 0; i < samples; i++) lfo_mean += lfo_buf[i];
         lfo_mean /= (float)samples;
@@ -206,6 +219,16 @@ void render_into(float* buffer, usize samples, usize channels) {
             float& acc = mod_accum[slot.target];
             acc = clampf(acc + src * slot.amount, -1.0f, 1.0f);
         }
+
+        // Modulated amp ADSR deltas (MOD_ENV_* targets; ±1.0 → ±1000 ms offset on times).
+        // Sustain is additive ±1.0 on the 0..1 range.
+        ADSRConfig eff_amp_config = synth.patchConfig.amp_config;
+        eff_amp_config.attack  = clampf(eff_amp_config.attack  + mod_accum[MOD_ENV_ATTACK]  * 1000.0f, 1.0f, 2000.0f);
+        eff_amp_config.decay   = clampf(eff_amp_config.decay   + mod_accum[MOD_ENV_DECAY]   * 1000.0f, 1.0f, 2000.0f);
+        eff_amp_config.sustain = clampf(eff_amp_config.sustain + mod_accum[MOD_ENV_SUSTAIN], 0.0f, 1.0f);
+        eff_amp_config.release = clampf(eff_amp_config.release + mod_accum[MOD_ENV_RELEASE] * 1000.0f, 1.0f, 2000.0f);
+        ADSRSampleDelta eff_amp_deltas;
+        compute_adsr_deltas(&eff_amp_config, &eff_amp_deltas);
 
         // --- Glide + pitch modulation ---
         GlideState* gs = &synth.state.glide_state[v];
@@ -245,6 +268,15 @@ void render_into(float* buffer, usize samples, usize channels) {
             voice_L[v], voice_R[v], samples
         );
 
+        // --- Pre-filter oscillator gain modulation ---
+        float eff_osc_gain = clampf(1.0f + mod_accum[MOD_OSC_GAIN], 0.0f, 2.0f);
+        if (eff_osc_gain != 1.0f) {
+            for (usize i = 0; i < samples; i++) {
+                voice_L[v].samples[i] *= eff_osc_gain;
+                voice_R[v].samples[i] *= eff_osc_gain;
+            }
+        }
+
         // --- Filter (with modulated cutoff/resonance) ---
         render_adsr_into(
             &synth.voiceConfig.filter_envelopes[v],
@@ -262,9 +294,9 @@ void render_into(float* buffer, usize samples, usize channels) {
         render_svf(&voice_filter, env_buf, &synth.state.filter_state[v][0], voice_L[v].samples, samples);
         render_svf(&voice_filter, env_buf, &synth.state.filter_state[v][1], voice_R[v].samples, samples);
 
-        // --- Amp envelope ---
+        // --- Amp envelope (with modulated ADSR times) ---
         render_adsr_into(
-            &synth.voiceConfig.amp_envelopes[v],
+            &eff_amp_deltas,
             &synth.state.amp_env_state[v],
             env_buf, samples
         );

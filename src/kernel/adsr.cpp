@@ -5,21 +5,20 @@
 
 constexpr float CUTOFF = 1e-5;
 
+void compute_adsr_deltas(const ADSRConfig* config, ADSRSampleDelta* out) {
+    float sample_time_ms = sample_time * 1000.0f;
+    out->attack  = sample_time_ms / config->attack;
+    out->decay   = (1.0f - config->sustain) * sample_time_ms / config->decay;
+    out->release = sample_time_ms / config->release;
+    out->sustain = config->sustain;
+}
+
 void begin_attack(
     const ADSRConfig* times,
     ADSRSampleDelta* adsrs,
     ADSRState* state) {
 
-    // delta = pct/time = 1/ms = 1/samples * samples/s * 1/1000
-    // -> 1/samples = 1/ms * 1000 * s / sample
-
-    float sample_time_ms = sample_time * 1000.0f;
-
-    adsrs->attack=sample_time_ms/times->attack;
-    adsrs->decay=(1.0f - times->sustain) * sample_time_ms/times->decay;
-    adsrs->release=sample_time_ms/times->release;
-    adsrs->sustain=times->sustain;
-
+    compute_adsr_deltas(times, adsrs);
     state->phase = ADSR_STATE_ATTACK;
     state->elapsed_samples = 0;
     state->value = 0;

@@ -32,6 +32,10 @@ struct ADSRState {
     float value;
 };
 
+// Compute sample deltas from config without touching state.
+// Used for per-block modulation of ADSR times.
+void compute_adsr_deltas(const ADSRConfig* config, ADSRSampleDelta* out);
+
 void begin_attack(
     const ADSRConfig* times,
     ADSRSampleDelta* adsrs,

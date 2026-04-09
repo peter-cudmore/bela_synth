@@ -41,16 +41,18 @@ export default function LfoPanel() {
         </div>
 
         {/* Rate knob + toggles */}
+        {/* When sync=true, rate_hz is reinterpreted as cycles-per-beat:
+            0.0625 = 1 cycle per 16 beats, 1.0 = 1/beat, 4.0 = 4/beat (16th note) */}
         <div className="flex items-end gap-4">
           <Knob
             label="Rate"
             value={lfo.rate_hz}
-            min={0.01}
-            max={20}
+            min={lfo.sync ? 0.0625 : 0.01}
+            max={lfo.sync ? 4 : 20}
             onChange={(v) => update({ rate_hz: v })}
             scale="log"
-            decimals={2}
-            unit=" Hz"
+            decimals={lfo.sync ? 3 : 2}
+            unit={lfo.sync ? '×♩' : ' Hz'}
           />
           <div className="flex flex-col gap-2">
             <Toggle
