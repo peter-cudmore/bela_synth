@@ -65,7 +65,29 @@ static void on_pitch_bend(midi_byte_t lsb, midi_byte_t msb) {
     midiInterface.send(msg);
 }
 
-static void on_cc_event(uint8_t channel, uint8_t cc, uint8_t value) {
+// Per-klass cast helpers — one cast expression per type, no dead-branch type errors.
+static inline float          cc_cast_float(float v)          { return v; }
+static inline int8_t         cc_cast_int8_t(float v)         { return (int8_t)v; }
+static inline uint8_t        cc_cast_uint8_t(float v)        { return (uint8_t)v; }
+static inline WaveformEnum   cc_cast_WaveformEnum(float v)   { return (WaveformEnum)(int)v; }
+static inline FilterModeEnum cc_cast_FilterModeEnum(float v) { return (FilterModeEnum)(int)v; }
+
+// Apply a scaled CC value to the corresponding field in a Patch struct.
+#define CC_PATCH_ID(S, P) ((((uint16_t)(P)) << 8) | (uint16_t)(S))
+static void apply_cc_to_patch(Section section, ParameterType param, float scaled, Patch& p) {
+    switch (CC_PATCH_ID(section, param)) {
+#define ENTRY(CC, SECTION, PARAM, KLASS, VALUE, MIN, MAX, SCALE)               \
+        case CC_PATCH_ID(SECTION, PARAM):                                       \
+            p.SECTION##_##PARAM = cc_cast_##KLASS(scaled);                     \
+            break;
+        PARAMETERS
+#undef ENTRY
+        default: break;
+    }
+}
+#undef CC_PATCH_ID
+
+static void on_cc_event(AppContext* ctx, uint8_t channel, uint8_t cc, uint8_t value) {
     for (uint8_t i = 0; i < CC_TABLE_LEN; i++) {
         if (cc_table[i].cc != cc) continue;
 
@@ -79,23 +101,25 @@ static void on_cc_event(uint8_t channel, uint8_t cc, uint8_t value) {
 
         switch (cc_table[i].klass_tag) {
             case KLASS_TAG_float:
-                msg.value.value_float = scaled;
-                break;
+                msg.value.value_float = scaled;                     break;
             case KLASS_TAG_int8_t:
-                msg.value.value_int8_t = (int8_t)scaled;
-                break;
+                msg.value.value_int8_t = (int8_t)scaled;            break;
             case KLASS_TAG_uint8_t:
-                msg.value.value_uint8_t = (uint8_t)scaled;
-                break;
+                msg.value.value_uint8_t = (uint8_t)scaled;          break;
             case KLASS_TAG_WaveformEnum:
-                msg.value.value_WaveformEnum = (WaveformEnum)(int)scaled;
-                break;
+                msg.value.value_WaveformEnum = (WaveformEnum)(int)scaled;   break;
             case KLASS_TAG_FilterModeEnum:
-                msg.value.value_FilterModeEnum = (FilterModeEnum)(int)scaled;
-                break;
+                msg.value.value_FilterModeEnum = (FilterModeEnum)(int)scaled; break;
         }
-
         midiInterface.send(msg);
+
+        // Update live_patch and push to all SSE clients.
+        {
+            std::lock_guard<std::mutex> lk(ctx->live_patch_mu);
+            apply_cc_to_patch(cc_table[i].section, cc_table[i].param,
+                              scaled, ctx->live_patch);
+        }
+        server_notify_params_change(ctx);
         return;
     }
 }
@@ -112,7 +136,7 @@ void midiMessageCallback(MidiChannelMessage message, void* arg) {
             on_note_event(message.getChannel(), message.getDataByte(0), message.getDataByte(1));
             break;
         case kmmControlChange:
-            on_cc_event(message.getChannel(), message.getDataByte(0), message.getDataByte(1));
+            on_cc_event(ctx, message.getChannel(), message.getDataByte(0), message.getDataByte(1));
             break;
         case kmmPitchBend:
             on_pitch_bend(message.getDataByte(0), message.getDataByte(1));

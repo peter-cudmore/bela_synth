@@ -113,8 +113,12 @@ static void handle_load_patch(const httplib::Request& req, httplib::Response& re
     if (!select_patch(s_ctx->patch_bank, (uint8_t)id)) {
         res.status = 404; json_response(res, "{\"error\":\"not found\"}"); return;
     }
-    s_ctx->live_patch = s_ctx->patch_bank.patches[id];
-    char* json = patch_to_json(s_ctx->live_patch);
+    Patch p = s_ctx->patch_bank.patches[id];
+    {
+        std::lock_guard<std::mutex> lk(s_ctx->live_patch_mu);
+        s_ctx->live_patch = p;
+    }
+    char* json = patch_to_json(p);
     if (!json) { res.status = 500; return; }
     json_response(res, json);
     patch_json_free(json);
@@ -124,7 +128,12 @@ static void handle_load_patch(const httplib::Request& req, httplib::Response& re
 
 static void handle_get_params(const httplib::Request&, httplib::Response& res) {
     set_cors(res);
-    char* json = patch_to_json(s_ctx->live_patch);
+    Patch snapshot;
+    {
+        std::lock_guard<std::mutex> lk(s_ctx->live_patch_mu);
+        snapshot = s_ctx->live_patch;
+    }
+    char* json = patch_to_json(snapshot);
     if (!json) { res.status = 500; return; }
     json_response(res, json);
     patch_json_free(json);
@@ -132,14 +141,21 @@ static void handle_get_params(const httplib::Request&, httplib::Response& res) {
 
 static void handle_patch_params(const httplib::Request& req, httplib::Response& res) {
     set_cors(res);
-    Patch updated = s_ctx->live_patch;
+    Patch updated;
+    {
+        std::lock_guard<std::mutex> lk(s_ctx->live_patch_mu);
+        updated = s_ctx->live_patch;
+    }
     if (!json_to_patch(req.body.c_str(), updated)) {
         res.status = 400; json_response(res, "{\"error\":\"invalid json\"}"); return;
     }
-    s_ctx->live_patch = updated;
-    apply_patch(s_ctx->live_patch);
+    {
+        std::lock_guard<std::mutex> lk(s_ctx->live_patch_mu);
+        s_ctx->live_patch = updated;
+    }
+    apply_patch(updated);
 
-    char* json = patch_to_json(s_ctx->live_patch);
+    char* json = patch_to_json(updated);
     if (!json) { res.status = 500; return; }
     json_response(res, json);
     patch_json_free(json);
@@ -292,7 +308,10 @@ static void handle_events(const httplib::Request&, httplib::Response& res) {
 }
 
 void server_notify_patch_change(AppContext* ctx, const Patch& p, uint8_t slot) {
-    ctx->live_patch = p;
+    {
+        std::lock_guard<std::mutex> lk(ctx->live_patch_mu);
+        ctx->live_patch = p;
+    }
 
     char* patch_str = patch_to_json(p);
     if (!patch_str) return;
@@ -308,6 +327,18 @@ void server_notify_patch_change(AppContext* ctx, const Patch& p, uint8_t slot) {
 
     sse_broadcast("patch_change", data);
     cJSON_free(data);
+}
+
+void server_notify_params_change(AppContext* ctx) {
+    Patch snapshot;
+    {
+        std::lock_guard<std::mutex> lk(ctx->live_patch_mu);
+        snapshot = ctx->live_patch;
+    }
+    char* json = patch_to_json(snapshot);
+    if (!json) return;
+    sse_broadcast("params_change", json);
+    patch_json_free(json);
 }
 
 // ---------- entry point -------------------------------------------------------

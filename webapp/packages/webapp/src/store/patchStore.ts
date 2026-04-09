@@ -100,6 +100,10 @@ export const usePatchStore = create<PatchStore>((set, get) => ({
       const { slot, patch } = JSON.parse(e.data)
       set({ editingPatch: patch, activeSlotId: slot })
     })
+    es.addEventListener('params_change', (e: MessageEvent) => {
+      const patch = JSON.parse(e.data)
+      set({ editingPatch: patch })
+    })
     es.onerror = () => es.close()
     return () => es.close()
   },
