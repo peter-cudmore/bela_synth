@@ -4,6 +4,7 @@
 #include "svf.h"
 #include "glide.h"
 #include "lfo.h"
+#include "fx.h"
 #include <messages.hpp>
 
 struct NoteData {
@@ -22,9 +23,10 @@ struct PatchConfig {
     float pitch_bend_range = 2.0f;  // semitones
     float unison_detune_cents = 0.0f;
     float unison_spread = 1.0f;
-    LfoConfig lfo_config = {};
-    ModSlot   mod_slots[N_MOD_SLOTS] = {};
-    float     aftertouch_value = 0.0f;
+    LfoConfig     lfo_config             = {};
+    ModSlot       mod_slots[N_MOD_SLOTS] = {};
+    float         aftertouch_value       = 0.0f;
+    EffectsConfig effects_config         = {};
 };
 
 // Per voice config for synth.
@@ -55,6 +57,9 @@ void render_into(float* buffer, usize samples, usize channels);
 // Thread-safe: queue an LFO config and mod matrix for the RT thread to apply.
 // Call after apply_patch() when loading a patch from the slow path.
 void queue_patch_ext(const LfoConfig& lfo, const ModSlot* slots);
+
+// Thread-safe: queue an effects config for the RT thread to apply.
+void queue_effects_config(const EffectsConfig& cfg);
 
 // Thread-safe: update the tempo used for LFO sync. Called from the MIDI thread
 // on receipt of MIDI clock ticks (0xF8).

@@ -137,13 +137,60 @@ struct ModSlot {
     float     amount = 0.0f;   // bipolar ±1.0; 0 = inactive
 };
 
+// ---- Effects -----------------------------------------------------------------
+
+struct DistortionConfig {
+    bool  enabled  = false;
+    float drive    = 0.5f;   // 0–1
+    float level    = 0.8f;   // 0–1 output level
+};
+
+struct ChorusConfig {
+    bool  enabled = false;
+    float rate    = 1.0f;   // Hz
+    float depth   = 0.5f;   // 0–1
+    float mix     = 0.3f;   // 0–1 wet
+};
+
+struct PhaserConfig {
+    bool  enabled  = false;
+    float rate     = 0.5f;
+    float depth    = 0.5f;
+    float feedback = 0.5f;
+    float mix      = 0.3f;
+};
+
+struct CompressorConfig {
+    bool  enabled   = false;
+    float threshold = -12.0f;  // dBFS
+    float ratio     = 4.0f;
+    float attack    = 0.01f;   // seconds
+    float release   = 0.1f;   // seconds
+};
+
+struct FxDelayConfig {
+    bool  enabled  = false;
+    float time     = 0.375f;   // seconds
+    float feedback = 0.4f;
+    float mix      = 0.3f;
+};
+
+struct EffectsConfig {
+    DistortionConfig  distortion;
+    ChorusConfig      chorus;
+    PhaserConfig      phaser;
+    CompressorConfig  compressor;
+    FxDelayConfig     delay;
+};
+
 // ---- Patch ----------------------------------------------------------------
 
 struct Patch {
 #define ENTRY(CC, SECTION, NAME, KLASS, VALUE, MIN, MAX, SCALE) KLASS SECTION##_##NAME = VALUE;
     PARAMETERS
 #undef ENTRY
-    char      name[32]              = "Init";
-    ModSlot   mod_slots[N_MOD_SLOTS] = {};
-    LfoConfig lfo_config             = {};
+    char          name[32]              = "Init";
+    ModSlot       mod_slots[N_MOD_SLOTS] = {};
+    LfoConfig     lfo_config             = {};
+    EffectsConfig effects_config         = {};
 };

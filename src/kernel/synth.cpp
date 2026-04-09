@@ -70,6 +70,12 @@ static LfoConfig         pending_lfo;
 static ModSlot           pending_slots[N_MOD_SLOTS];
 static std::atomic<bool> patch_ext_pending{false};
 
+// ---- Pending effects config -------------------------------------------------
+
+static EffectsConfig      pending_effects;
+static std::atomic<bool>  effects_pending{false};
+static EffectsState       s_effects_state = {};
+
 // ---- Tempo (for LFO sync) --------------------------------------------------
 // Written by the MIDI thread on clock ticks; read by the RT thread.
 
@@ -83,6 +89,11 @@ void queue_patch_ext(const LfoConfig& lfo, const ModSlot* slots) {
     pending_lfo = lfo;
     memcpy(pending_slots, slots, N_MOD_SLOTS * sizeof(ModSlot));
     patch_ext_pending.store(true, std::memory_order_release);
+}
+
+void queue_effects_config(const EffectsConfig& cfg) {
+    pending_effects = cfg;
+    effects_pending.store(true, std::memory_order_release);
 }
 
 // ---- Voice helpers ----------------------------------------------------------
@@ -173,6 +184,12 @@ void render_into(float* buffer, usize samples, usize channels) {
         synth.patchConfig.lfo_config = pending_lfo;
         memcpy(synth.patchConfig.mod_slots, pending_slots, sizeof(pending_slots));
         patch_ext_pending.store(false, std::memory_order_relaxed);
+    }
+
+    // Apply any pending effects config from the slow path.
+    if (effects_pending.load(std::memory_order_acquire)) {
+        synth.patchConfig.effects_config = pending_effects;
+        effects_pending.store(false, std::memory_order_relaxed);
     }
 
     // Advance parameter ramps (de-zippering). If any ramp touched filter params,
@@ -309,6 +326,7 @@ void render_into(float* buffer, usize samples, usize channels) {
 
     // Mix all voices to interleaved stereo output.
     const float amp_level = synth.patchConfig.amp_level;
+    float* mix_start = buffer;
     for (usize i = 0; i < samples; i++) {
         float L = 0.0f, R = 0.0f;
         for (usize v = 0; v < MAX_VOICES; v++) {
@@ -318,6 +336,9 @@ void render_into(float* buffer, usize samples, usize channels) {
         *buffer++ = L * amp_level;
         *buffer++ = R * amp_level;
     }
+
+    // Post-mix effects chain.
+    fx_process(&synth.patchConfig.effects_config, &s_effects_state, mix_start, samples);
 }
 
 // ---- Message dispatch -------------------------------------------------------

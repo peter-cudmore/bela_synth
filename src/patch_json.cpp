@@ -112,43 +112,43 @@ static cJSON* make_osc(WaveformEnum waveform, float level, int8_t coarse, int8_t
     return o;
 }
 
-static cJSON* make_effects_stub() {
+static cJSON* make_effects(const EffectsConfig& e) {
     cJSON* fx = cJSON_CreateObject();
 
     cJSON* dist = cJSON_CreateObject();
-    cJSON_AddBoolToObject(dist, "enabled", 0);
-    cJSON_AddNumberToObject(dist, "drive", 0.5);
-    cJSON_AddNumberToObject(dist, "level", 0.8);
+    cJSON_AddBoolToObject  (dist, "enabled", e.distortion.enabled ? 1 : 0);
+    cJSON_AddNumberToObject(dist, "drive",   (double)e.distortion.drive);
+    cJSON_AddNumberToObject(dist, "level",   (double)e.distortion.level);
     cJSON_AddItemToObject(fx, "distortion", dist);
 
     cJSON* chorus = cJSON_CreateObject();
-    cJSON_AddBoolToObject(chorus, "enabled", 0);
-    cJSON_AddNumberToObject(chorus, "rate",   1.0);
-    cJSON_AddNumberToObject(chorus, "depth",  0.5);
-    cJSON_AddNumberToObject(chorus, "mix",    0.3);
+    cJSON_AddBoolToObject  (chorus, "enabled", e.chorus.enabled ? 1 : 0);
+    cJSON_AddNumberToObject(chorus, "rate",    (double)e.chorus.rate);
+    cJSON_AddNumberToObject(chorus, "depth",   (double)e.chorus.depth);
+    cJSON_AddNumberToObject(chorus, "mix",     (double)e.chorus.mix);
     cJSON_AddItemToObject(fx, "chorus", chorus);
 
     cJSON* phaser = cJSON_CreateObject();
-    cJSON_AddBoolToObject(phaser, "enabled",   0);
-    cJSON_AddNumberToObject(phaser, "rate",     0.5);
-    cJSON_AddNumberToObject(phaser, "depth",    0.5);
-    cJSON_AddNumberToObject(phaser, "feedback", 0.5);
-    cJSON_AddNumberToObject(phaser, "mix",      0.3);
+    cJSON_AddBoolToObject  (phaser, "enabled",  e.phaser.enabled ? 1 : 0);
+    cJSON_AddNumberToObject(phaser, "rate",      (double)e.phaser.rate);
+    cJSON_AddNumberToObject(phaser, "depth",     (double)e.phaser.depth);
+    cJSON_AddNumberToObject(phaser, "feedback",  (double)e.phaser.feedback);
+    cJSON_AddNumberToObject(phaser, "mix",       (double)e.phaser.mix);
     cJSON_AddItemToObject(fx, "phaser", phaser);
 
     cJSON* comp = cJSON_CreateObject();
-    cJSON_AddBoolToObject(comp, "enabled",    0);
-    cJSON_AddNumberToObject(comp, "threshold", -12.0);
-    cJSON_AddNumberToObject(comp, "ratio",      4.0);
-    cJSON_AddNumberToObject(comp, "attack",     0.01);
-    cJSON_AddNumberToObject(comp, "release",    0.1);
+    cJSON_AddBoolToObject  (comp, "enabled",    e.compressor.enabled ? 1 : 0);
+    cJSON_AddNumberToObject(comp, "threshold",  (double)e.compressor.threshold);
+    cJSON_AddNumberToObject(comp, "ratio",      (double)e.compressor.ratio);
+    cJSON_AddNumberToObject(comp, "attack",     (double)e.compressor.attack);
+    cJSON_AddNumberToObject(comp, "release",    (double)e.compressor.release);
     cJSON_AddItemToObject(fx, "compressor", comp);
 
     cJSON* delay = cJSON_CreateObject();
-    cJSON_AddBoolToObject(delay, "enabled",   0);
-    cJSON_AddNumberToObject(delay, "time",     0.375);
-    cJSON_AddNumberToObject(delay, "feedback", 0.4);
-    cJSON_AddNumberToObject(delay, "mix",      0.3);
+    cJSON_AddBoolToObject  (delay, "enabled",  e.delay.enabled ? 1 : 0);
+    cJSON_AddNumberToObject(delay, "time",     (double)e.delay.time);
+    cJSON_AddNumberToObject(delay, "feedback", (double)e.delay.feedback);
+    cJSON_AddNumberToObject(delay, "mix",      (double)e.delay.mix);
     cJSON_AddItemToObject(fx, "delay", delay);
 
     return fx;
@@ -193,7 +193,7 @@ char* patch_to_json(const Patch& p) {
     cJSON_AddBoolToObject(glide, "legato", p.Glide_Legato ? 1 : 0);
     cJSON_AddItemToObject(root, "glide", glide);
 
-    cJSON_AddItemToObject(root, "effects", make_effects_stub());
+    cJSON_AddItemToObject(root, "effects", make_effects(p.effects_config));
 
     // LFO
     cJSON* lfo = cJSON_CreateObject();
@@ -319,7 +319,46 @@ bool json_to_patch(const char* json, Patch& p) {
         p.Glide_Legato = (uint8_t)get_bool_val(glide, "legato", p.Glide_Legato);
     }
 
-    // effects: not yet implemented — ignored on input
+    // Effects
+    cJSON* fx = cJSON_GetObjectItemCaseSensitive(root, "effects");
+    if (fx && cJSON_IsObject(fx)) {
+        cJSON* dist = cJSON_GetObjectItemCaseSensitive(fx, "distortion");
+        if (dist && cJSON_IsObject(dist)) {
+            p.effects_config.distortion.enabled = get_bool_val(dist, "enabled", 0) != 0;
+            p.effects_config.distortion.drive   = clampf((float)get_num(dist, "drive", p.effects_config.distortion.drive), 0.0f, 1.0f);
+            p.effects_config.distortion.level   = clampf((float)get_num(dist, "level", p.effects_config.distortion.level), 0.0f, 1.0f);
+        }
+        cJSON* ch = cJSON_GetObjectItemCaseSensitive(fx, "chorus");
+        if (ch && cJSON_IsObject(ch)) {
+            p.effects_config.chorus.enabled = get_bool_val(ch, "enabled", 0) != 0;
+            p.effects_config.chorus.rate    = clampf((float)get_num(ch, "rate",  p.effects_config.chorus.rate),  0.01f, 20.0f);
+            p.effects_config.chorus.depth   = clampf((float)get_num(ch, "depth", p.effects_config.chorus.depth), 0.0f,  1.0f);
+            p.effects_config.chorus.mix     = clampf((float)get_num(ch, "mix",   p.effects_config.chorus.mix),   0.0f,  1.0f);
+        }
+        cJSON* ph = cJSON_GetObjectItemCaseSensitive(fx, "phaser");
+        if (ph && cJSON_IsObject(ph)) {
+            p.effects_config.phaser.enabled  = get_bool_val(ph, "enabled",  0) != 0;
+            p.effects_config.phaser.rate     = clampf((float)get_num(ph, "rate",     p.effects_config.phaser.rate),     0.01f, 20.0f);
+            p.effects_config.phaser.depth    = clampf((float)get_num(ph, "depth",    p.effects_config.phaser.depth),    0.0f,  1.0f);
+            p.effects_config.phaser.feedback = clampf((float)get_num(ph, "feedback", p.effects_config.phaser.feedback), 0.0f,  1.0f);
+            p.effects_config.phaser.mix      = clampf((float)get_num(ph, "mix",      p.effects_config.phaser.mix),      0.0f,  1.0f);
+        }
+        cJSON* co = cJSON_GetObjectItemCaseSensitive(fx, "compressor");
+        if (co && cJSON_IsObject(co)) {
+            p.effects_config.compressor.enabled   = get_bool_val(co, "enabled", 0) != 0;
+            p.effects_config.compressor.threshold = clampf((float)get_num(co, "threshold", p.effects_config.compressor.threshold), -60.0f, 0.0f);
+            p.effects_config.compressor.ratio     = clampf((float)get_num(co, "ratio",     p.effects_config.compressor.ratio),       1.0f, 20.0f);
+            p.effects_config.compressor.attack    = clampf((float)get_num(co, "attack",    p.effects_config.compressor.attack),    0.001f,  1.0f);
+            p.effects_config.compressor.release   = clampf((float)get_num(co, "release",   p.effects_config.compressor.release),   0.01f,   2.0f);
+        }
+        cJSON* dl = cJSON_GetObjectItemCaseSensitive(fx, "delay");
+        if (dl && cJSON_IsObject(dl)) {
+            p.effects_config.delay.enabled  = get_bool_val(dl, "enabled",  0) != 0;
+            p.effects_config.delay.time     = clampf((float)get_num(dl, "time",     p.effects_config.delay.time),     0.001f, 2.0f);
+            p.effects_config.delay.feedback = clampf((float)get_num(dl, "feedback", p.effects_config.delay.feedback), 0.0f,   1.0f);
+            p.effects_config.delay.mix      = clampf((float)get_num(dl, "mix",      p.effects_config.delay.mix),      0.0f,   1.0f);
+        }
+    }
 
     // LFO
     cJSON* lfo = cJSON_GetObjectItemCaseSensitive(root, "lfo");

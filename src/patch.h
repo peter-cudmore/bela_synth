@@ -4,7 +4,7 @@
 
 #define MAX_PATCHES   128
 #define PATCH_MAGIC   0x42535900u
-#define PATCH_VERSION 2u
+#define PATCH_VERSION 3u
 
 struct PatchFileHeader {
     uint32_t magic;
