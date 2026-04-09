@@ -12,11 +12,16 @@ struct PatchFileHeader {
     uint32_t size;      // sizeof(Patch) — used to detect struct layout mismatch
 };
 
-// Fill out with compiled-in defaults (from PARAMETERS macro).
+// Fill p with compiled-in defaults.
 void init_default_patch(Patch& out);
 
-// Apply all parameters in patch to the live synth kernel via handle_event.
-void apply_patch(const Patch& patch);
+// Send a single LoadPatch message to the RT thread. The RT thread will fade
+// out, copy patch_bank->patches[idx] into patchConfig, then fade back in.
+void send_patch_load(uint8_t idx);
+
+// Send SynthMessages to the RT thread for every field that differs between
+// old_p and new_p. Used by the live-edit path (PATCH /api/parameters).
+void send_patch_delta(const Patch& old_p, const Patch& new_p);
 
 // Load patch from slot file. Returns false if file is missing or header is invalid.
 // out is not modified on failure.

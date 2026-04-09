@@ -16,7 +16,6 @@
 float sample_time;
 float sample_rate;
 
-Patch patch;
 MidiInterface midiInterface;
 
 
@@ -25,6 +24,7 @@ bool setup(BelaContext* context, void* userData){
     sample_rate = context->audioSampleRate;
 
     AppContext* ctx = static_cast<AppContext*>(userData);
+    synth_set_patch_bank(&ctx->patch_bank);
     return midiInterface.setup(ctx->config.midi_port, ctx);
 }
 
@@ -34,11 +34,16 @@ void render(BelaContext* context, void* userData){
 
     SynthMessage msg;
 
-    // Patch Changes
-
+    /*
+     * while (server.read_rt(msg) {
+     *      handle_event(msg);
+     *  }
+     */
     while (midiInterface.read_rt(msg)) {
         handle_event(msg);
     }
+
+    
 
     render_into(context->audioOut, context->audioFrames, context->audioOutChannels);
 

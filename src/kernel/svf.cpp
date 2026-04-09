@@ -23,7 +23,7 @@ void update_svf_coeffs(SVFConfig* config, float cutoff_hz) {
 void render_svf(const SVFConfig* config, const float* env_buf,
                 SVFVoiceState* state, float* samples, usize n_frames) {
     // Compute effective cutoff from envelope at block start, then hold for the block.
-    // env_amount scales from base cutoff up toward 20 kHz.
+    // env_amount is bipolar [-1, 1]. Positive sweeps cutoff up toward 20 kHz; negative sweeps down toward 20 Hz.
     float env_val = env_buf[0];
     float effective_cutoff = config->cutoff
         + env_val * config->env_amount * (20000.0f - config->cutoff);

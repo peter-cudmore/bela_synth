@@ -4,17 +4,11 @@
 #include <string.h>
 #include <sys/stat.h>
 
-// Implemented in src/kernel/synth.cpp — applies LFO config and mod slots via
-// the RT-safe pending-update mechanism.
-extern void queue_patch_ext(const LfoConfig& lfo, const ModSlot* slots);
-extern void queue_effects_config(const EffectsConfig& cfg);
-
 static void patch_path(uint8_t slot, char* buf, size_t bufsz, const char* patches_dir) {
     snprintf(buf, bufsz, "%s/patch_%03d.bin", patches_dir, (int)slot);
 }
 
 void ensure_patch_dir(const char* patches_dir) {
-    // Create the immediate parent directory first.
     char parent[256];
     strncpy(parent, patches_dir, sizeof(parent) - 1);
     parent[sizeof(parent) - 1] = '\0';
@@ -30,20 +24,197 @@ void init_default_patch(Patch& out) {
     out = Patch{};
 }
 
-void apply_patch(const Patch& p) {
-#define ENTRY(CC, SECTION, PARAM, KLASS, VALUE, MIN, MAX, SCALE) {  \
-    SynthMessage msg{};                                               \
-    msg.destination = SECTION;                                        \
-    msg.parameter   = PARAM;                                          \
-    msg.channel     = 0;                                              \
-    msg.value.value_##KLASS = p.SECTION##_##PARAM;                   \
-    midiInterface.send(msg);                                          \
+// ---- RT message helpers -----------------------------------------------------
+
+static void send_float(Section s, ParameterType p, float v, uint8_t ch = 0) {
+    SynthMessage msg{};
+    msg.destination   = s;
+    msg.parameter     = p;
+    msg.channel       = ch;
+    msg.value.value_float = v;
+    midiInterface.send(msg);
 }
-    PARAMETERS
-#undef ENTRY
-    queue_patch_ext(p.lfo_config, p.mod_slots);
-    queue_effects_config(p.effects_config);
+
+static void send_uint8(Section s, ParameterType p, uint8_t v, uint8_t ch = 0) {
+    SynthMessage msg{};
+    msg.destination       = s;
+    msg.parameter         = p;
+    msg.channel           = ch;
+    msg.value.value_uint8_t = v;
+    midiInterface.send(msg);
 }
+
+static void send_int8(Section s, ParameterType p, int8_t v, uint8_t ch = 0) {
+    SynthMessage msg{};
+    msg.destination      = s;
+    msg.parameter        = p;
+    msg.channel          = ch;
+    msg.value.value_int8_t = v;
+    midiInterface.send(msg);
+}
+
+static void send_waveform(Section s, WaveformEnum v) {
+    SynthMessage msg{};
+    msg.destination            = s;
+    msg.parameter              = Waveform;
+    msg.channel                = 0;
+    msg.value.value_WaveformEnum = v;
+    midiInterface.send(msg);
+}
+
+static void send_filter_mode(FilterModeEnum v) {
+    SynthMessage msg{};
+    msg.destination              = Filter;
+    msg.parameter                = Mode;
+    msg.channel                  = 0;
+    msg.value.value_FilterModeEnum = v;
+    midiInterface.send(msg);
+}
+
+static void send_mod_slot(uint8_t slot, ParameterType p, float amount) {
+    SynthMessage msg{};
+    msg.destination       = ModMatrix;
+    msg.parameter         = p;
+    msg.mod_slot          = slot;
+    msg.value.value_float = amount;
+    midiInterface.send(msg);
+}
+
+static void send_mod_slot_u8(uint8_t slot, ParameterType p, uint8_t v) {
+    SynthMessage msg{};
+    msg.destination         = ModMatrix;
+    msg.parameter           = p;
+    msg.mod_slot            = slot;
+    msg.value.value_uint8_t = v;
+    midiInterface.send(msg);
+}
+
+// ---- Bulk patch load --------------------------------------------------------
+
+void send_patch_load(uint8_t idx) {
+    SynthMessage msg{};
+    msg.destination         = PatchControl;
+    msg.parameter           = LoadPatch;
+    msg.channel             = 0;
+    msg.value.value_uint8_t = idx;
+    midiInterface.send(msg);
+}
+
+// ---- Live-edit delta --------------------------------------------------------
+// Sends a SynthMessage for each field that differs between old_p and new_p.
+// Used by handle_patch_params so only changed parameters travel the queue.
+
+void send_patch_delta(const Patch& o, const Patch& n) {
+    // Oscillator 1
+    if (o.Osc1_Waveform != n.Osc1_Waveform) send_waveform(Osc1, n.Osc1_Waveform);
+    if (o.Osc1_Coarse   != n.Osc1_Coarse)   send_int8(Osc1, Coarse, n.Osc1_Coarse);
+    if (o.Osc1_Fine     != n.Osc1_Fine)     send_int8(Osc1, Fine,   n.Osc1_Fine);
+    if (o.Osc1_Gain     != n.Osc1_Gain)     send_float(Osc1, Gain,  n.Osc1_Gain);
+
+    // Oscillator 2
+    if (o.Osc2_Waveform != n.Osc2_Waveform) send_waveform(Osc2, n.Osc2_Waveform);
+    if (o.Osc2_Coarse   != n.Osc2_Coarse)   send_int8(Osc2, Coarse, n.Osc2_Coarse);
+    if (o.Osc2_Fine     != n.Osc2_Fine)     send_int8(Osc2, Fine,   n.Osc2_Fine);
+    if (o.Osc2_Gain     != n.Osc2_Gain)     send_float(Osc2, Gain,  n.Osc2_Gain);
+
+    // Oscillator 3
+    if (o.Osc3_Waveform != n.Osc3_Waveform) send_waveform(Osc3, n.Osc3_Waveform);
+    if (o.Osc3_Coarse   != n.Osc3_Coarse)   send_int8(Osc3, Coarse, n.Osc3_Coarse);
+    if (o.Osc3_Fine     != n.Osc3_Fine)     send_int8(Osc3, Fine,   n.Osc3_Fine);
+    if (o.Osc3_Gain     != n.Osc3_Gain)     send_float(Osc3, Gain,  n.Osc3_Gain);
+
+    // Filter
+    if (o.Filter_Mode      != n.Filter_Mode)      send_filter_mode(n.Filter_Mode);
+    if (o.Filter_Cutoff    != n.Filter_Cutoff)    send_float(Filter, Cutoff,    n.Filter_Cutoff);
+    if (o.Filter_Resonance != n.Filter_Resonance) send_float(Filter, Resonance, n.Filter_Resonance);
+    if (o.Filter_Emphasis  != n.Filter_Emphasis)  send_float(Filter, Emphasis,  n.Filter_Emphasis);
+    if (o.Filter_Attack    != n.Filter_Attack)    send_float(Filter, Attack,    n.Filter_Attack);
+    if (o.Filter_Decay     != n.Filter_Decay)     send_float(Filter, Decay,     n.Filter_Decay);
+    if (o.Filter_Sustain   != n.Filter_Sustain)   send_float(Filter, Sustain,   n.Filter_Sustain);
+    if (o.Filter_Release   != n.Filter_Release)   send_float(Filter, Release,   n.Filter_Release);
+
+    // Amp
+    if (o.Amp_Gain    != n.Amp_Gain)    send_float(Amp, Gain,    n.Amp_Gain);
+    if (o.Amp_Attack  != n.Amp_Attack)  send_float(Amp, Attack,  n.Amp_Attack);
+    if (o.Amp_Decay   != n.Amp_Decay)   send_float(Amp, Decay,   n.Amp_Decay);
+    if (o.Amp_Sustain != n.Amp_Sustain) send_float(Amp, Sustain, n.Amp_Sustain);
+    if (o.Amp_Release != n.Amp_Release) send_float(Amp, Release, n.Amp_Release);
+
+    // Glide
+    if (o.Glide_GlideTime != n.Glide_GlideTime) send_float(Glide, GlideTime, n.Glide_GlideTime);
+    if (o.Glide_Legato    != n.Glide_Legato)    send_uint8(Glide, Legato,    n.Glide_Legato);
+
+    // Unison
+    if (o.Unison_UnisonDetune != n.Unison_UnisonDetune)
+        send_float(Unison, UnisonDetune, n.Unison_UnisonDetune);
+    if (o.Unison_UnisonSpread != n.Unison_UnisonSpread)
+        send_float(Unison, UnisonSpread, n.Unison_UnisonSpread);
+
+    // LFO
+    if (o.lfo_config.waveform  != n.lfo_config.waveform)
+        send_uint8(Lfo, Waveform, (uint8_t)n.lfo_config.waveform);
+    if (o.lfo_config.rate_hz   != n.lfo_config.rate_hz)
+        send_float(Lfo, Rate, n.lfo_config.rate_hz);
+    if (o.lfo_config.sync      != n.lfo_config.sync)
+        send_uint8(Lfo, Sync, (uint8_t)n.lfo_config.sync);
+    if (o.lfo_config.retrigger != n.lfo_config.retrigger)
+        send_uint8(Lfo, Retrig, (uint8_t)n.lfo_config.retrigger);
+
+    // Distortion
+    const auto& od = o.effects_config.distortion;
+    const auto& nd = n.effects_config.distortion;
+    if (od.enabled != nd.enabled) send_uint8(Distortion, Enabled, (uint8_t)nd.enabled);
+    if (od.drive   != nd.drive)   send_float(Distortion, Drive,   nd.drive);
+    if (od.level   != nd.level)   send_float(Distortion, Level,   nd.level);
+
+    // Chorus
+    const auto& oc = o.effects_config.chorus;
+    const auto& nc = n.effects_config.chorus;
+    if (oc.enabled != nc.enabled) send_uint8(Chorus, Enabled, (uint8_t)nc.enabled);
+    if (oc.rate    != nc.rate)    send_float(Chorus, Rate,    nc.rate);
+    if (oc.depth   != nc.depth)   send_float(Chorus, Depth,   nc.depth);
+    if (oc.mix     != nc.mix)     send_float(Chorus, Mix,     nc.mix);
+
+    // Phaser
+    const auto& op = o.effects_config.phaser;
+    const auto& np = n.effects_config.phaser;
+    if (op.enabled  != np.enabled)  send_uint8(Phaser, Enabled,  (uint8_t)np.enabled);
+    if (op.rate     != np.rate)     send_float(Phaser, Rate,     np.rate);
+    if (op.depth    != np.depth)    send_float(Phaser, Depth,    np.depth);
+    if (op.feedback != np.feedback) send_float(Phaser, Feedback, np.feedback);
+    if (op.mix      != np.mix)      send_float(Phaser, Mix,      np.mix);
+
+    // Compressor
+    const auto& ocomp = o.effects_config.compressor;
+    const auto& ncomp = n.effects_config.compressor;
+    if (ocomp.enabled   != ncomp.enabled)   send_uint8(Compressor, Enabled,   (uint8_t)ncomp.enabled);
+    if (ocomp.threshold != ncomp.threshold) send_float(Compressor, Threshold, ncomp.threshold);
+    if (ocomp.ratio     != ncomp.ratio)     send_float(Compressor, Ratio,     ncomp.ratio);
+    if (ocomp.attack    != ncomp.attack)    send_float(Compressor, Attack,    ncomp.attack);
+    if (ocomp.release   != ncomp.release)   send_float(Compressor, Release,   ncomp.release);
+
+    // Delay
+    const auto& odl = o.effects_config.delay;
+    const auto& ndl = n.effects_config.delay;
+    if (odl.enabled  != ndl.enabled)  send_uint8(Delay, Enabled,  (uint8_t)ndl.enabled);
+    if (odl.time     != ndl.time)     send_float(Delay, Time,     ndl.time);
+    if (odl.feedback != ndl.feedback) send_float(Delay, Feedback, ndl.feedback);
+    if (odl.mix      != ndl.mix)      send_float(Delay, Mix,      ndl.mix);
+
+    // Mod matrix (8 slots x 3 fields)
+    for (uint8_t i = 0; i < N_MOD_SLOTS; i++) {
+        const ModSlot& os = o.mod_slots[i];
+        const ModSlot& ns = n.mod_slots[i];
+        if (os.source != ns.source)
+            send_mod_slot_u8(i, SlotSource, (uint8_t)ns.source);
+        if (os.target != ns.target)
+            send_mod_slot_u8(i, SlotTarget, (uint8_t)ns.target);
+        if (os.amount != ns.amount)
+            send_mod_slot(i, SlotAmount, ns.amount);
+    }
+}
+
+// ---- Patch file I/O ---------------------------------------------------------
 
 bool save_patch(const Patch& patch, uint8_t slot, const char* patches_dir) {
     char path[320];

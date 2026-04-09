@@ -1,13 +1,25 @@
 #pragma once
 #include <cstdint>
 
+// ---- Note events ------------------------------------------------------------
+
 struct NoteOnOffEvent {
     uint8_t note;
     uint8_t vel;
 };
 
-enum WaveformEnum: uint8_t  {SAW, SQR, SIN};
-enum FilterModeEnum:uint8_t {HP, LP};
+// ---- Waveform / filter mode enums -------------------------------------------
+
+enum WaveformEnum : uint8_t { SAW, SQR, SIN };
+enum FilterModeEnum : uint8_t { HP, LP };
+
+// ---- Section and ParameterType ----------------------------------------------
+//
+// ARCHITECTURAL NOTE: All non-RT → RT communication MUST go through the
+// DataFifo message queue (midiInterface.send). No shared atomics, no direct
+// writes to Synth fields from non-RT threads. The RT thread is the sole
+// writer of Synth/patchConfig; non-RT threads write live_patch. The queue
+// is the only bridge between the two.
 
 enum Section : uint8_t {
     Global = 0,
@@ -18,97 +30,86 @@ enum Section : uint8_t {
     Amp,
     Glide,
     Unison,
+    Lfo,
+    Distortion,
+    Chorus,
+    Phaser,
+    Compressor,
+    Delay,
+    ModMatrix,
+    PatchControl,
     N_SECTIONS
 };
 
-enum Scale {
-    SCALE_STEP = 0,
-    SCALE_Lin,
-    SCALE_FreqExp,
-    SCALE_DB,
-    SCALE_PCT,
-    SCALE_LogTime
+enum ParameterType : uint8_t {
+    // Shared across sections (disambiguation by Section)
+    Waveform,       // Osc1/2/3: WaveformEnum; Lfo: LfoWaveform via value_uint8_t
+    Coarse,         // Osc1/2/3: int8_t semitones
+    Fine,           // Osc1/2/3: int8_t cents
+    Gain,           // Osc1/2/3, Amp: float 0-1
+    Mode,           // Filter: FilterModeEnum
+    Cutoff,         // Filter: float Hz
+    Resonance,      // Filter: float 0-1
+    Emphasis,       // Filter: float -1-1 bipolar env depth
+    Attack,         // Filter, Amp: float ms; Compressor: float s
+    Decay,          // Filter, Amp: float ms
+    Sustain,        // Filter, Amp: float 0-1
+    Release,        // Filter, Amp: float ms; Compressor: float s
+    GlideTime,      // Glide: float ms
+    Legato,         // Glide: uint8_t 0/1
+    UnisonDetune,   // Unison: float cents
+    UnisonSpread,   // Unison: float 0-1
+    NoteEvents,     // Global: NoteOnOffEvent
+    PitchBend,      // Global: float -1-1 normalised
+    // Effects / LFO shared
+    Rate,           // Lfo, Chorus, Phaser: float Hz
+    Mix,            // Chorus, Phaser, Delay: float 0-1 wet
+    Enabled,        // All effects: uint8_t 0/1
+    Drive,          // Distortion: float 0-1
+    Level,          // Distortion: float 0-1
+    Depth,          // Chorus, Phaser: float 0-1
+    Feedback,       // Phaser, Delay: float 0-1
+    Threshold,      // Compressor: float dBFS
+    Ratio,          // Compressor: float
+    Time,           // Delay: float s
+    // Lfo-specific
+    Sync,           // Lfo: uint8_t 0/1
+    Retrig,         // Lfo: uint8_t 0/1
+    // Mod matrix
+    SlotSource,     // ModMatrix section: uint8_t (ModSource enum value)
+    SlotTarget,     // ModMatrix section: uint8_t (ModTarget enum value)
+    SlotAmount,     // ModMatrix section: float -1-1
+    // Patch control
+    LoadPatch,      // PatchControl section: uint8_t patch index
+    // Tempo
+    TempoBpm,       // Global section: float BPM (computed from MIDI clock ticks)
 };
 
-enum ParameterType : uint8_t {
-    Waveform,
-    Coarse,
-    Mode,
-    Cutoff,
-    Fine,
-    Frequency,
-    Resonance,
-    Emphasis,
-    Mix,
-    Gain,
-    NoteEvents,
-    Attack,
-    Decay,
-    Sustain,
-    Release,
-    GlideTime,
-    Legato,
-    UnisonDetune,
-    UnisonSpread,
-    PitchBend
-};
+// ---- Parameter value union --------------------------------------------------
 
 union ParameterValue {
-    float time;
-    float freq;
-    float pct;
-    uint8_t gain;
-
-    uint8_t value_uint8_t;
-    float value_float;
-    int8_t value_int8_t;
-    WaveformEnum value_WaveformEnum;
+    float          value_float;
+    int8_t         value_int8_t;
+    uint8_t        value_uint8_t;
+    WaveformEnum   value_WaveformEnum;
     FilterModeEnum value_FilterModeEnum;
     NoteOnOffEvent noteEvent;
 };
 
+// ---- Message struct ---------------------------------------------------------
+
 struct SynthMessage {
-    Section destination;
+    Section       destination;
     ParameterType parameter;
-    uint8_t channel;
-    // 8 bit padding.
+    union {
+        uint8_t channel;    // MIDI channel for note/pitch events
+        uint8_t mod_slot;   // mod matrix slot index (0-7) for ModSlot messages
+    };
+    // (1 byte implicit padding before value)
     ParameterValue value;
 };
 
-//       CC     Section  Param         Type           Default  Min      Max       Scale
-#define PARAMETERS \
-    ENTRY(30,   Osc1,    Waveform,     WaveformEnum,  SAW,     SAW,     SIN,      SCALE_STEP)    \
-    ENTRY(31,   Osc2,    Waveform,     WaveformEnum,  SAW,     SAW,     SIN,      SCALE_STEP)    \
-    ENTRY(32,   Osc3,    Waveform,     WaveformEnum,  SAW,     SAW,     SIN,      SCALE_STEP)    \
-    ENTRY(44,   Filter,  Mode,         FilterModeEnum, LP,     HP,      LP,       SCALE_STEP)    \
-    ENTRY(33,   Osc1,    Coarse,       int8_t,        0,       -24,     24,       SCALE_STEP)    \
-    ENTRY(51,   Osc1,    Fine,         int8_t,        0,       -100,    100,      SCALE_STEP)    \
-    ENTRY(52,   Osc1,    Gain,         float,         1.0f,    0.0f,    1.0f,     SCALE_Lin)     \
-    ENTRY(34,   Osc2,    Coarse,       int8_t,        0,       -24,     24,       SCALE_STEP)    \
-    ENTRY(53,   Osc2,    Fine,         int8_t,        0,       -100,    100,      SCALE_STEP)    \
-    ENTRY(54,   Osc2,    Gain,         float,         0.0f,    0.0f,    1.0f,     SCALE_Lin)     \
-    ENTRY(35,   Osc3,    Coarse,       int8_t,        0,       -24,     24,       SCALE_STEP)    \
-    ENTRY(55,   Osc3,    Fine,         int8_t,        0,       -100,    100,      SCALE_STEP)    \
-    ENTRY(56,   Osc3,    Gain,         float,         0.0f,    0.0f,    1.0f,     SCALE_Lin)     \
-    ENTRY(71,   Filter,  Resonance,    float,         0.3f,    0.0f,    1.0f,     SCALE_Lin)     \
-    ENTRY(57,   Amp,     Gain,         float,         0.8f,    0.0f,    1.0f,     SCALE_Lin)     \
-    ENTRY(74,   Filter,  Cutoff,       float,         2000.0f, 20.0f,   20000.0f, SCALE_FreqExp) \
-    ENTRY(38,   Filter,  Attack,       float,         10.0f,   1.0f,    2000.0f,  SCALE_LogTime) \
-    ENTRY(39,   Filter,  Decay,        float,         200.0f,  1.0f,    2000.0f,  SCALE_LogTime) \
-    ENTRY(40,   Filter,  Sustain,      float,         0.7f,    0.0f,    1.0f,     SCALE_Lin)     \
-    ENTRY(41,   Filter,  Release,      float,         300.0f,  1.0f,    2000.0f,  SCALE_LogTime) \
-    ENTRY(43,   Filter,  Emphasis,     float,         0.5f,    0.0f,    1.0f,     SCALE_Lin)     \
-    ENTRY(73,   Amp,     Attack,       float,         10.0f,   1.0f,    2000.0f,  SCALE_LogTime) \
-    ENTRY(36,   Amp,     Decay,        float,         200.0f,  1.0f,    2000.0f,  SCALE_LogTime) \
-    ENTRY(37,   Amp,     Sustain,      float,         0.7f,    0.0f,    1.0f,     SCALE_Lin)     \
-    ENTRY(72,   Amp,     Release,      float,         300.0f,  1.0f,    2000.0f,  SCALE_LogTime) \
-    ENTRY(76,   Glide,   GlideTime,    float,         0.0f,    0.0f,    2000.0f,  SCALE_LogTime) \
-    ENTRY(68,   Glide,   Legato,       uint8_t,       0,       0,       1,        SCALE_STEP)    \
-    ENTRY(77,   Unison,  UnisonDetune, float,         10.0f,   0.0f,    100.0f,   SCALE_Lin)  \
-    ENTRY(78,   Unison,  UnisonSpread, float,         1.0f,    0.0f,    1.0f,     SCALE_Lin)
-
-
-// ---- LFO ------------------------------------------------------------------
+// ---- LFO config -------------------------------------------------------------
 
 enum LfoWaveform : uint8_t { LFO_SIN, LFO_TRI, LFO_SAW, LFO_SQR };
 
@@ -119,7 +120,7 @@ struct LfoConfig {
     bool        retrigger = false;
 };
 
-// ---- Mod matrix -----------------------------------------------------------
+// ---- Mod matrix -------------------------------------------------------------
 
 enum ModSource : uint8_t { MOD_PITCH, MOD_VELOCITY, MOD_AFTERTOUCH, MOD_LFO };
 enum ModTarget : uint8_t {
@@ -134,22 +135,22 @@ enum ModTarget : uint8_t {
 struct ModSlot {
     ModSource source = MOD_LFO;
     ModTarget target = MOD_FILTER_CUTOFF;
-    float     amount = 0.0f;   // bipolar ±1.0; 0 = inactive
+    float     amount = 0.0f;   // bipolar -1..+1; 0 = inactive
 };
 
-// ---- Effects -----------------------------------------------------------------
+// ---- Effects config ---------------------------------------------------------
 
 struct DistortionConfig {
-    bool  enabled  = false;
-    float drive    = 0.5f;   // 0–1
-    float level    = 0.8f;   // 0–1 output level
+    bool  enabled = false;
+    float drive   = 0.5f;
+    float level   = 0.8f;
 };
 
 struct ChorusConfig {
     bool  enabled = false;
-    float rate    = 1.0f;   // Hz
-    float depth   = 0.5f;   // 0–1
-    float mix     = 0.3f;   // 0–1 wet
+    float rate    = 1.0f;
+    float depth   = 0.5f;
+    float mix     = 0.3f;
 };
 
 struct PhaserConfig {
@@ -162,35 +163,70 @@ struct PhaserConfig {
 
 struct CompressorConfig {
     bool  enabled   = false;
-    float threshold = -12.0f;  // dBFS
+    float threshold = -12.0f;
     float ratio     = 4.0f;
-    float attack    = 0.01f;   // seconds
-    float release   = 0.1f;   // seconds
+    float attack    = 0.01f;
+    float release   = 0.1f;
 };
 
 struct FxDelayConfig {
     bool  enabled  = false;
-    float time     = 0.375f;   // seconds
+    float time     = 0.375f;
     float feedback = 0.4f;
     float mix      = 0.3f;
 };
 
 struct EffectsConfig {
-    DistortionConfig  distortion;
-    ChorusConfig      chorus;
-    PhaserConfig      phaser;
-    CompressorConfig  compressor;
-    FxDelayConfig     delay;
+    DistortionConfig distortion;
+    ChorusConfig     chorus;
+    PhaserConfig     phaser;
+    CompressorConfig compressor;
+    FxDelayConfig    delay;
 };
 
-// ---- Patch ----------------------------------------------------------------
+// ---- Patch ------------------------------------------------------------------
+// Field order preserves the original PARAMETERS macro expansion order exactly
+// for binary patch file compatibility (PATCH_VERSION 3).
 
 struct Patch {
-#define ENTRY(CC, SECTION, NAME, KLASS, VALUE, MIN, MAX, SCALE) KLASS SECTION##_##NAME = VALUE;
-    PARAMETERS
-#undef ENTRY
-    char          name[32]              = "Init";
-    ModSlot       mod_slots[N_MOD_SLOTS] = {};
-    LfoConfig     lfo_config             = {};
-    EffectsConfig effects_config         = {};
+    // Oscillators
+    WaveformEnum   Osc1_Waveform       = SAW;
+    WaveformEnum   Osc2_Waveform       = SAW;
+    WaveformEnum   Osc3_Waveform       = SAW;
+    FilterModeEnum Filter_Mode         = LP;
+    int8_t         Osc1_Coarse         = 0;
+    int8_t         Osc1_Fine           = 0;
+    float          Osc1_Gain           = 1.0f;
+    int8_t         Osc2_Coarse         = 0;
+    int8_t         Osc2_Fine           = 0;
+    float          Osc2_Gain           = 0.0f;
+    int8_t         Osc3_Coarse         = 0;
+    int8_t         Osc3_Fine           = 0;
+    float          Osc3_Gain           = 0.0f;
+    // Filter
+    float          Filter_Resonance    = 0.3f;
+    float          Amp_Gain            = 0.8f;
+    float          Filter_Cutoff       = 2000.0f;
+    float          Filter_Attack       = 10.0f;
+    float          Filter_Decay        = 200.0f;
+    float          Filter_Sustain      = 0.7f;
+    float          Filter_Release      = 300.0f;
+    float          Filter_Emphasis     = 0.5f;
+    // Amp
+    float          Amp_Attack          = 10.0f;
+    float          Amp_Decay           = 200.0f;
+    float          Amp_Sustain         = 0.7f;
+    float          Amp_Release         = 300.0f;
+    // Glide
+    float          Glide_GlideTime     = 0.0f;
+    uint8_t        Glide_Legato        = 0;
+    // Unison
+    float          Unison_UnisonDetune = 10.0f;
+    float          Unison_UnisonSpread = 1.0f;
+    // Metadata
+    char           name[32]            = "Init";
+    // Extended state
+    ModSlot        mod_slots[N_MOD_SLOTS] = {};
+    LfoConfig      lfo_config             = {};
+    EffectsConfig  effects_config         = {};
 };

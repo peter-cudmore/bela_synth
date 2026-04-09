@@ -1,7 +1,6 @@
 #include "midi_io.h"
 #include "app_context.h"
 #include "server.h"
-#include "kernel/synth.h"
 #include <messages.hpp>
 #include "../external/include/libraries/Midi/Midi.h"
 #include <chrono>
@@ -24,10 +23,35 @@ struct CCEntry {
 };
 
 static const CCEntry cc_table[] = {
-#define ENTRY(CC, SECTION, PARAM, KLASS, VALUE, MIN, MAX, SCALE) \
-    { CC, SECTION, PARAM, KLASS_TAG_##KLASS, (float)(MIN), (float)(MAX) },
-    PARAMETERS
-#undef ENTRY
+    { 30, Osc1,   Waveform,     KLASS_TAG_WaveformEnum,   (float)SAW,  (float)SIN    },
+    { 31, Osc2,   Waveform,     KLASS_TAG_WaveformEnum,   (float)SAW,  (float)SIN    },
+    { 32, Osc3,   Waveform,     KLASS_TAG_WaveformEnum,   (float)SAW,  (float)SIN    },
+    { 44, Filter, Mode,         KLASS_TAG_FilterModeEnum, (float)HP,   (float)LP     },
+    { 33, Osc1,   Coarse,       KLASS_TAG_int8_t,         -24.0f,       24.0f        },
+    { 51, Osc1,   Fine,         KLASS_TAG_int8_t,         -100.0f,     100.0f        },
+    { 52, Osc1,   Gain,         KLASS_TAG_float,           0.0f,         1.0f        },
+    { 34, Osc2,   Coarse,       KLASS_TAG_int8_t,         -24.0f,       24.0f        },
+    { 53, Osc2,   Fine,         KLASS_TAG_int8_t,         -100.0f,     100.0f        },
+    { 54, Osc2,   Gain,         KLASS_TAG_float,           0.0f,         1.0f        },
+    { 35, Osc3,   Coarse,       KLASS_TAG_int8_t,         -24.0f,       24.0f        },
+    { 55, Osc3,   Fine,         KLASS_TAG_int8_t,         -100.0f,     100.0f        },
+    { 56, Osc3,   Gain,         KLASS_TAG_float,           0.0f,         1.0f        },
+    { 71, Filter, Resonance,    KLASS_TAG_float,           0.0f,         1.0f        },
+    { 57, Amp,    Gain,         KLASS_TAG_float,           0.0f,         1.0f        },
+    { 74, Filter, Cutoff,       KLASS_TAG_float,          20.0f,     20000.0f        },
+    { 38, Filter, Attack,       KLASS_TAG_float,           1.0f,      2000.0f        },
+    { 39, Filter, Decay,        KLASS_TAG_float,           1.0f,      2000.0f        },
+    { 40, Filter, Sustain,      KLASS_TAG_float,           0.0f,         1.0f        },
+    { 41, Filter, Release,      KLASS_TAG_float,           1.0f,      2000.0f        },
+    { 43, Filter, Emphasis,     KLASS_TAG_float,          -1.0f,         1.0f        },
+    { 73, Amp,    Attack,       KLASS_TAG_float,           1.0f,      2000.0f        },
+    { 36, Amp,    Decay,        KLASS_TAG_float,           1.0f,      2000.0f        },
+    { 37, Amp,    Sustain,      KLASS_TAG_float,           0.0f,         1.0f        },
+    { 72, Amp,    Release,      KLASS_TAG_float,           1.0f,      2000.0f        },
+    { 76, Glide,  GlideTime,    KLASS_TAG_float,           0.0f,      2000.0f        },
+    { 68, Glide,  Legato,       KLASS_TAG_uint8_t,         0.0f,         1.0f        },
+    { 77, Unison, UnisonDetune, KLASS_TAG_float,           0.0f,       100.0f        },
+    { 78, Unison, UnisonSpread, KLASS_TAG_float,           0.0f,         1.0f        },
 };
 
 static const uint8_t CC_TABLE_LEN = sizeof(cc_table) / sizeof(cc_table[0]);
@@ -78,19 +102,42 @@ static inline FilterModeEnum cc_cast_FilterModeEnum(float v) { return (FilterMod
 #define CC_PATCH_ID(S, P) ((((uint16_t)(P)) << 8) | (uint16_t)(S))
 static void apply_cc_to_patch(Section section, ParameterType param, float scaled, Patch& p) {
     switch (CC_PATCH_ID(section, param)) {
-#define ENTRY(CC, SECTION, PARAM, KLASS, VALUE, MIN, MAX, SCALE)               \
-        case CC_PATCH_ID(SECTION, PARAM):                                       \
-            p.SECTION##_##PARAM = cc_cast_##KLASS(scaled);                     \
-            break;
-        PARAMETERS
-#undef ENTRY
+        case CC_PATCH_ID(Osc1,   Waveform):     p.Osc1_Waveform       = cc_cast_WaveformEnum(scaled);   break;
+        case CC_PATCH_ID(Osc2,   Waveform):     p.Osc2_Waveform       = cc_cast_WaveformEnum(scaled);   break;
+        case CC_PATCH_ID(Osc3,   Waveform):     p.Osc3_Waveform       = cc_cast_WaveformEnum(scaled);   break;
+        case CC_PATCH_ID(Filter, Mode):          p.Filter_Mode         = cc_cast_FilterModeEnum(scaled); break;
+        case CC_PATCH_ID(Osc1,   Coarse):       p.Osc1_Coarse         = cc_cast_int8_t(scaled);         break;
+        case CC_PATCH_ID(Osc1,   Fine):         p.Osc1_Fine           = cc_cast_int8_t(scaled);         break;
+        case CC_PATCH_ID(Osc1,   Gain):         p.Osc1_Gain           = cc_cast_float(scaled);          break;
+        case CC_PATCH_ID(Osc2,   Coarse):       p.Osc2_Coarse         = cc_cast_int8_t(scaled);         break;
+        case CC_PATCH_ID(Osc2,   Fine):         p.Osc2_Fine           = cc_cast_int8_t(scaled);         break;
+        case CC_PATCH_ID(Osc2,   Gain):         p.Osc2_Gain           = cc_cast_float(scaled);          break;
+        case CC_PATCH_ID(Osc3,   Coarse):       p.Osc3_Coarse         = cc_cast_int8_t(scaled);         break;
+        case CC_PATCH_ID(Osc3,   Fine):         p.Osc3_Fine           = cc_cast_int8_t(scaled);         break;
+        case CC_PATCH_ID(Osc3,   Gain):         p.Osc3_Gain           = cc_cast_float(scaled);          break;
+        case CC_PATCH_ID(Filter, Resonance):    p.Filter_Resonance    = cc_cast_float(scaled);          break;
+        case CC_PATCH_ID(Amp,    Gain):         p.Amp_Gain            = cc_cast_float(scaled);          break;
+        case CC_PATCH_ID(Filter, Cutoff):       p.Filter_Cutoff       = cc_cast_float(scaled);          break;
+        case CC_PATCH_ID(Filter, Attack):       p.Filter_Attack       = cc_cast_float(scaled);          break;
+        case CC_PATCH_ID(Filter, Decay):        p.Filter_Decay        = cc_cast_float(scaled);          break;
+        case CC_PATCH_ID(Filter, Sustain):      p.Filter_Sustain      = cc_cast_float(scaled);          break;
+        case CC_PATCH_ID(Filter, Release):      p.Filter_Release      = cc_cast_float(scaled);          break;
+        case CC_PATCH_ID(Filter, Emphasis):     p.Filter_Emphasis     = cc_cast_float(scaled);          break;
+        case CC_PATCH_ID(Amp,    Attack):       p.Amp_Attack          = cc_cast_float(scaled);          break;
+        case CC_PATCH_ID(Amp,    Decay):        p.Amp_Decay           = cc_cast_float(scaled);          break;
+        case CC_PATCH_ID(Amp,    Sustain):      p.Amp_Sustain         = cc_cast_float(scaled);          break;
+        case CC_PATCH_ID(Amp,    Release):      p.Amp_Release         = cc_cast_float(scaled);          break;
+        case CC_PATCH_ID(Glide,  GlideTime):    p.Glide_GlideTime     = cc_cast_float(scaled);          break;
+        case CC_PATCH_ID(Glide,  Legato):       p.Glide_Legato        = cc_cast_uint8_t(scaled);        break;
+        case CC_PATCH_ID(Unison, UnisonDetune): p.Unison_UnisonDetune = cc_cast_float(scaled);          break;
+        case CC_PATCH_ID(Unison, UnisonSpread): p.Unison_UnisonSpread = cc_cast_float(scaled);          break;
         default: break;
     }
 }
 #undef CC_PATCH_ID
 
-// MIDI clock: 24 ticks per beat. Compute BPM from the last two tick intervals
-// and forward to the synth via synth_set_tempo.
+// MIDI clock: 24 ticks per beat. Compute BPM from tick intervals and send
+// a TempoBpm SynthMessage to the RT thread via the DataFifo queue.
 static void on_midi_clock() {
     using clock = std::chrono::steady_clock;
     static clock::time_point last_tick{};
@@ -99,11 +146,16 @@ static void on_midi_clock() {
     clock::time_point now = clock::now();
     if (last_tick != clock::time_point{}) {
         float interval_s = std::chrono::duration<float>(now - last_tick).count();
-        if (interval_s > 0.0f && interval_s < 2.0f) {  // ignore stale/implausible gaps
+        if (interval_s > 0.0f && interval_s < 2.0f) {
             float raw_bpm = 60.0f / (interval_s * 24.0f);
-            // One-pole smoothing (τ ≈ 4 ticks) to avoid jitter.
             smooth_bpm = 0.75f * smooth_bpm + 0.25f * raw_bpm;
-            synth_set_tempo(smooth_bpm);
+
+            SynthMessage msg{};
+            msg.destination       = Global;
+            msg.parameter         = TempoBpm;
+            msg.channel           = 0;
+            msg.value.value_float = smooth_bpm;
+            midiInterface.send(msg);
         }
     }
     last_tick = now;

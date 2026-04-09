@@ -13,14 +13,14 @@ void load_all_patches(PatchBank& bank, const char* patches_dir) {
     }
 
     // Apply slot 0 on startup so the synth has a known state.
-    apply_patch(bank.patches[0]);
+    send_patch_load(0);
     bank.current = 0;
 }
 
 bool select_patch(PatchBank& bank, uint8_t idx) {
     if (idx >= MAX_PATCHES) return false;
     bank.current = idx;
-    apply_patch(bank.patches[idx]);
+    send_patch_load(idx);
     return true;
 }
 

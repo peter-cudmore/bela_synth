@@ -8,7 +8,7 @@
 struct SVFConfig {
     float cutoff     = 1000.0f; // base cutoff (Hz)
     float resonance  = 0.0f;    // 0 = no resonance, 1 = self-oscillation
-    float env_amount = 0.0f;    // 0-1: fraction of remaining headroom added at full envelope
+    float env_amount = 0.0f;    // -1–1: bipolar envelope depth; positive sweeps cutoff up toward 20 kHz, negative sweeps down toward 20 Hz
     FilterModeEnum mode = LP;
 
     // Pre-computed coefficients — do not set directly

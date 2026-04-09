@@ -1,5 +1,6 @@
 #include "server.h"
 #include "patch_bank.h"
+#include "patch.h"
 #include "patch_json.h"
 #include "midi_io.h"
 
@@ -110,15 +111,15 @@ static void handle_load_patch(const httplib::Request& req, httplib::Response& re
     int id = parse_id(req);
     if (id < 0) { res.status = 400; json_response(res, "{\"error\":\"invalid id\"}"); return; }
 
+    // select_patch updates bank.current and sends a LoadPatch SynthMessage to the RT thread.
     if (!select_patch(s_ctx->patch_bank, (uint8_t)id)) {
         res.status = 404; json_response(res, "{\"error\":\"not found\"}"); return;
     }
-    Patch p = s_ctx->patch_bank.patches[id];
-    {
-        std::lock_guard<std::mutex> lk(s_ctx->live_patch_mu);
-        s_ctx->live_patch = p;
-    }
-    char* json = patch_to_json(p);
+
+    // Update live_patch and notify SSE clients.
+    server_notify_patch_change(s_ctx, s_ctx->patch_bank.patches[id], (uint8_t)id);
+
+    char* json = patch_to_json(s_ctx->patch_bank.patches[id]);
     if (!json) { res.status = 500; return; }
     json_response(res, json);
     patch_json_free(json);
@@ -141,10 +142,11 @@ static void handle_get_params(const httplib::Request&, httplib::Response& res) {
 
 static void handle_patch_params(const httplib::Request& req, httplib::Response& res) {
     set_cors(res);
-    Patch updated;
+    Patch old_patch, updated;
     {
         std::lock_guard<std::mutex> lk(s_ctx->live_patch_mu);
-        updated = s_ctx->live_patch;
+        old_patch = s_ctx->live_patch;
+        updated   = s_ctx->live_patch;
     }
     if (!json_to_patch(req.body.c_str(), updated)) {
         res.status = 400; json_response(res, "{\"error\":\"invalid json\"}"); return;
@@ -153,7 +155,8 @@ static void handle_patch_params(const httplib::Request& req, httplib::Response& 
         std::lock_guard<std::mutex> lk(s_ctx->live_patch_mu);
         s_ctx->live_patch = updated;
     }
-    apply_patch(updated);
+    // Send only the fields that changed to the RT thread.
+    send_patch_delta(old_patch, updated);
 
     char* json = patch_to_json(updated);
     if (!json) { res.status = 500; return; }

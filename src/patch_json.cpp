@@ -299,7 +299,7 @@ bool json_to_patch(const char* json, Patch& p) {
         if (mode) p.Filter_Mode = (strcmp(mode, "hp") == 0) ? HP : LP;
         p.Filter_Cutoff    = clampf((float)get_num(filter, "cutoff",    p.Filter_Cutoff),    20.0f, 20000.0f);
         p.Filter_Resonance = clampf((float)get_num(filter, "resonance", p.Filter_Resonance), 0.0f,  1.0f);
-        p.Filter_Emphasis  = clampf((float)get_num(filter, "envAmount", p.Filter_Emphasis),  0.0f,  1.0f);
+        p.Filter_Emphasis  = clampf((float)get_num(filter, "envAmount", p.Filter_Emphasis), -1.0f,  1.0f);
         parse_env(cJSON_GetObjectItemCaseSensitive(filter, "env"),
                   p.Filter_Attack, p.Filter_Decay, p.Filter_Sustain, p.Filter_Release);
     }
