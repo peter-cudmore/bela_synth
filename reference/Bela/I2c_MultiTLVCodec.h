@@ -12,9 +12,9 @@
 
 #pragma once
 
-#include <vector>
 #include <memory>
-#include "I2c_Codec.h"
+#include <vector>
+#include "../include/I2c_Codec.h"
 
 class I2c_MultiTLVCodec : public AudioCodec
 {

@@ -19,6 +19,7 @@ interface PatchStore {
   // Optimistic update: applies immediately to UI, fires API in background
   updateParam: (updater: (p: Patch) => Patch) => void
   setEditingPatch: (patch: Patch) => void
+  fetchCurrentParams: () => Promise<void>
   // Returns a cleanup function
   subscribeToEvents: () => () => void
 
@@ -93,6 +94,18 @@ export const usePatchStore = create<PatchStore>((set, get) => ({
   },
 
   setEditingPatch: (patch) => set({ editingPatch: patch }),
+
+  fetchCurrentParams: async () => {
+    try {
+      const [patch, { slot }] = await Promise.all([
+        api.parameters.get(),
+        api.currentSlot.get(),
+      ])
+      set({ editingPatch: patch, activeSlotId: slot })
+    } catch (e) {
+      set({ error: String(e) })
+    }
+  },
 
   subscribeToEvents: () => {
     const es = new EventSource('/api/events')

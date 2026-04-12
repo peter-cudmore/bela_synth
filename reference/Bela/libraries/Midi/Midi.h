@@ -1,7 +1,7 @@
 #pragma once
-#include <Bela.h>
-#include <vector>
+#include <../../../Bela/Bela.h>
 #include <string>
+#include <vector>
 #ifdef XENOMAI_SKIN_native
 #include <native/pipe.h>
 #endif

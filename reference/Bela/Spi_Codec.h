@@ -9,8 +9,8 @@
 #ifndef SPI_CODEC_H_
 #define SPI_CODEC_H_
 
-#include "AudioCodec.h"
 #include <cstdlib>
+#include "../include/AudioCodec.h"
 
 #define REG_PLL_CLK_CONTROL_0 	0
 #define REG_PLL_CLK_CONTROL_1 	1

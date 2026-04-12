@@ -14,9 +14,9 @@
 
 #pragma once
 
+#include <array>
 #include "AudioCodec.h"
 #include "I2c.h"
-#include <array>
 
 class I2c_Codec : public I2c, public AudioCodec
 {

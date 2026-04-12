@@ -12,27 +12,8 @@ void load_all_patches(PatchBank& bank, const char* patches_dir) {
         }
     }
 
-    // Apply slot 0 on startup so the synth has a known state.
-    send_patch_load(0);
+    // Initial patch application is handled by the PatchCoordinator, which
+    // posts a LoadPatch event on startup before the RT thread begins.
     bank.current = 0;
 }
 
-bool select_patch(PatchBank& bank, uint8_t idx) {
-    if (idx >= MAX_PATCHES) return false;
-    bank.current = idx;
-    send_patch_load(idx);
-    return true;
-}
-
-bool save_current_patch(PatchBank& bank, uint8_t slot, const char* patches_dir) {
-    if (slot >= MAX_PATCHES) return false;
-    bool ok = save_patch(bank.patches[bank.current], slot, patches_dir);
-    if (ok) {
-        bank.patches[slot] = bank.patches[bank.current];
-        // Update count if this is a newly occupied slot.
-        if (slot >= bank.count) {
-            bank.count = slot + 1;
-        }
-    }
-    return ok;
-}

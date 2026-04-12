@@ -1,8 +1,8 @@
 #include "synth.h"
 #include <Bela.h>
 #include <messages.hpp>
-#include "../patch_bank.h"
 #include <string.h>
+#include "../patch_bank.h"
 
 struct Synth {
     PatchConfig  patchConfig;
@@ -526,6 +526,7 @@ void handle_event(const SynthMessage& msg) {
                 synth.pending_patch = msg.value.value_uint8_t;
                 synth.fade_gain     = 1.0f;
                 synth.fade_state    = Synth::FadeState::FadingOut;
+                rt_printf("Loading patch %u", msg.value.value_uint8_t);
             }
             break;
 

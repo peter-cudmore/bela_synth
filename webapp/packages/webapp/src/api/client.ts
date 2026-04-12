@@ -25,6 +25,9 @@ export const api = {
     load: (id: number) =>
       request<Patch>(`/patches/${id}/load`, { method: 'POST' }),
   },
+  currentSlot: {
+    get: () => request<{ slot: number }>('/current-slot'),
+  },
   parameters: {
     get: () => request<Patch>('/parameters'),
     patch: (params: Partial<Patch>) =>

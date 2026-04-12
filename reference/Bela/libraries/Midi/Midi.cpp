@@ -6,11 +6,11 @@
  */
 
 #include "Midi.h"
-#include <fcntl.h>
-#include <errno.h>
-#include <glob.h>
-#include "../include/xenomai_wraps.h"
 #include <alsa/asoundlib.h>
+#include <errno.h>
+#include <fcntl.h>
+#include <glob.h>
+#include "../../../Bela/xenomai_wraps.h"
 
 #define kMidiInput 0
 #define kMidiOutput 1
@@ -328,7 +328,7 @@ int Midi::writeTo(const char* port){
 	outId = (char*)malloc((size + 1) * sizeof(char));
 	snprintf(outId, size + 1, "bela-midiOut_%s", port);
 
-#if XENOMAI_SKIN_posix || XENOMAI_MAJOR == 3
+#if XENOMAI_SKIN_posix
 	char outPipeNameTemplateString[] = "/proc/xenomai/registry/rtipc/xddp/%s";
 #else
 	char outPipeNameTemplateString[] = "/proc/xenomai/registry/native/pipes/%s";

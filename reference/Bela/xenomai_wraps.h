@@ -1,7 +1,7 @@
 #ifndef XENOMAI_WRAPS_H
 #define XENOMAI_WRAPS_H
 
-#include "Bela.h"
+#include "../include/Bela.h"
 #if !defined(XENOMAI_MAJOR)
 #error Xenomai version not set
 #endif

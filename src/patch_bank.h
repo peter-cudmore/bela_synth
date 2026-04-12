@@ -12,10 +12,3 @@ struct PatchBank {
 // slot so the bank is fully usable even on a fresh install.
 void load_all_patches(PatchBank& bank, const char* patches_dir);
 
-// Switch to slot idx and apply it to the live synth.
-// Returns false if idx >= MAX_PATCHES.
-bool select_patch(PatchBank& bank, uint8_t idx);
-
-// Overwrite slot with the current in-memory patch and persist to disk.
-// Returns false on I/O error.
-bool save_current_patch(PatchBank& bank, uint8_t slot, const char* patches_dir);

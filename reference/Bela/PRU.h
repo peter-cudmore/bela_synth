@@ -1,9 +1,9 @@
 #pragma once
 
 #include <stdint.h>
-#include "Bela.h"
-#include "Gpio.h"
-#include "AudioCodec.h"
+#include "../include/AudioCodec.h"
+#include "../include/Bela.h"
+#include "../include/Gpio.h"
 #include "PruManager.h"
 
 /**

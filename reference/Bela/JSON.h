@@ -90,9 +90,9 @@ class JSONValue;
 typedef std::vector<JSONValue*> JSONArray;
 typedef std::map<std::wstring, JSONValue*> JSONObject;
 
-#include "JSONValue.h"
 #include <codecvt>
 #include <locale>
+#include "JSONValue.h"
 
 class JSON
 {

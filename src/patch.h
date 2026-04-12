@@ -15,14 +15,6 @@ struct PatchFileHeader {
 // Fill p with compiled-in defaults.
 void init_default_patch(Patch& out);
 
-// Send a single LoadPatch message to the RT thread. The RT thread will fade
-// out, copy patch_bank->patches[idx] into patchConfig, then fade back in.
-void send_patch_load(uint8_t idx);
-
-// Send SynthMessages to the RT thread for every field that differs between
-// old_p and new_p. Used by the live-edit path (PATCH /api/parameters).
-void send_patch_delta(const Patch& old_p, const Patch& new_p);
-
 // Load patch from slot file. Returns false if file is missing or header is invalid.
 // out is not modified on failure.
 bool load_patch(uint8_t slot, Patch& out, const char* patches_dir);

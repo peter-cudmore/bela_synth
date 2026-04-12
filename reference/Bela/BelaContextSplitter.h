@@ -1,6 +1,6 @@
 #pragma once
 
-#include <Bela.h>
+#include <../include/Bela.h>
 #include <PRU.h> // InternalBelaContext
 #include <vector>
 class BelaContextSplitter {

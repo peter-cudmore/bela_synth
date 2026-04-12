@@ -1,5 +1,5 @@
 #include "Pipe.h"
-#include <xenomai_wraps.h>
+#include <../../../Bela/xenomai_wraps.h>
 #include <stdexcept>
 #include <sys/select.h>
 std::string Pipe::defaultName;

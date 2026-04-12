@@ -6,7 +6,12 @@ import { usePatchStore } from './store/patchStore.ts'
 
 export default function App() {
   const subscribeToEvents = usePatchStore((s) => s.subscribeToEvents)
-  useEffect(() => subscribeToEvents(), [subscribeToEvents])
+  const fetchCurrentParams = usePatchStore((s) => s.fetchCurrentParams)
+
+  useEffect(() => {
+    fetchCurrentParams()
+    return subscribeToEvents()
+  }, [fetchCurrentParams, subscribeToEvents])
 
   const [showSettings, setShowSettings] = useState(false)
 
