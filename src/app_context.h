@@ -6,23 +6,18 @@
 #include "midi_io.h"
 #include "patch_bank.h"
 #include <libraries/Pipe/Pipe.h>
+#include "midi_io.h"
 // All shared non-RT state. Constructed in main() and passed explicitly to
 // every subsystem that needs it. No globals, no singletons.
 
 struct AppContext {
-    Config            config;
-    PatchBank         patch_bank;
-    std::shared_mutex patch_rwlock;   // guards patch_bank; coordinator is sole writer
-    MidiInterface     midi_interface;
-    Pipe              rt_to_nonrt_pipe;
-    CoordinatorInbox  coordinator_inbox; // MPSC: non-RT writers → PatchCoordinator
-
-
-    [[nodiscard]] bool send_to_audio_thread(const SynthMessage& msg) {
-        return rt_to_nonrt_pipe.writeNonRt(msg);
-    }
-
-    [[nodiscard]] bool read_from_audio_thread(const SynthMessage& msg) {
-        return rt_to_nonrt_pipe.readRt(msg);
+    Config     config;
+    PatchBankManager patch_bank_manager;
+    MidiInterface midiInterface;
+    Pipe to_audio_thread;
+    Pipe from_audio_thread;
+    uint8_t current_patch_id;
+    const Patch& current_patch() const {
+        return patch_bank_manager.bank->patches[current_patch_id];
     }
 };

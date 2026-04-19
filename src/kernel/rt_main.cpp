@@ -15,12 +15,18 @@
 float sample_time;
 float sample_rate;
 
-bool setup(BelaContext* context, void* userData) {
-    sample_time = 1.0f / context->audioSampleRate;
+
+
+bool setup(BelaContext* context, void* userData){
+    sample_time = 1.0 / context->audioSampleRate;
     sample_rate = context->audioSampleRate;
 
     AppContext* ctx = static_cast<AppContext*>(userData);
-    synth_set_patch_bank(&ctx->patch_bank);
+
+//    ctx->from_audio_thread.setup("from_audio",sizeof(SynthMessage) * 128, false, false);
+    ctx->to_audio_thread.setup("to_audio", sizeof(SynthMessage) * 8, false, false);
+    return ctx->midiInterface.setup(ctx->config.midi_port, ctx);
+}
 
     // Initialize the coordinator → RT FIFO. Must happen before coordinator_start()
     // and before synth_engine_start() so both ends are ready on first use.
@@ -31,17 +37,13 @@ bool setup(BelaContext* context, void* userData) {
         return false;
     }
 
-    return true;
-}
-
-// Realtime loop: drain both FIFOs each block before rendering.
-//   midi_interface.queue — note/performance events from the MIDI thread (SPSC)
-//   patch_fifo           — parameter ramps and patch loads from PatchCoordinator (SPSC)
-void render(BelaContext* context, void* userData) {
     AppContext* ctx = static_cast<AppContext*>(userData);
     SynthMessage msg;
 
-    while (ctx->midi_interface.read_rt(msg))
+    // Patch Changes
+    render_into(context->audioOut, context->audioFrames, context->audioOutChannels);
+
+    while (ctx->midiInterface.read_rt(msg)) {
         handle_event(msg);
 
     // NOTE: ctx->patch_fifo is read here without a lock. The coordinator is
@@ -50,7 +52,9 @@ void render(BelaContext* context, void* userData) {
         handle_event(msg);
     }
 
-    render_into(context->audioOut, context->audioFrames, context->audioOutChannels);
+    if (ctx->to_audio_thread.readRt(msg) > 0) {
+        handle_event(msg);
+    }
 }
 
 void cleanup(BelaContext* context, void* userData) {}

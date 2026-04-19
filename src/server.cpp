@@ -42,20 +42,17 @@ static void set_cors(httplib::Response& res) {
 static void handle_list_patches(const httplib::Request&, httplib::Response& res) {
     set_cors(res);
     cJSON* arr = cJSON_CreateArray();
-    {
-        std::shared_lock<std::shared_mutex> lk(s_ctx->patch_rwlock);
-        for (int i = 0; i < MAX_PATCHES; i++) {
-            const Patch& p = s_ctx->patch_bank.patches[i];
-            bool occupied = (p.name[0] != '\0');
-            cJSON* slot = cJSON_CreateObject();
-            cJSON_AddNumberToObject(slot, "id",       (double)i);
-            if (occupied)
-                cJSON_AddStringToObject(slot, "name", p.name);
-            else
-                cJSON_AddNullToObject(slot, "name");
-            cJSON_AddBoolToObject(slot, "occupied", occupied ? 1 : 0);
-            cJSON_AddItemToArray(arr, slot);
-        }
+    for (int i = 0; i < MAX_PATCHES; i++) {
+        const Patch& p = s_ctx->patch_bank_manager.bank->patches[i];
+        bool occupied = (p.name[0] != '\0');
+        cJSON* slot = cJSON_CreateObject();
+        cJSON_AddNumberToObject(slot, "id",       (double)i);
+        if (occupied)
+            cJSON_AddStringToObject(slot, "name", p.name);
+        else
+            cJSON_AddNullToObject(slot, "name");
+        cJSON_AddBoolToObject(slot, "occupied", occupied ? 1 : 0);
+        cJSON_AddItemToArray(arr, slot);
     }
     char* json = cJSON_PrintUnformatted(arr);
     cJSON_Delete(arr);
@@ -80,12 +77,7 @@ static void handle_get_patch(const httplib::Request& req, httplib::Response& res
     int id = parse_id(req);
     if (id < 0) { res.status = 400; json_response(res, "{\"error\":\"invalid id\"}"); return; }
 
-    Patch p;
-    {
-        std::shared_lock<std::shared_mutex> lk(s_ctx->patch_rwlock);
-        p = s_ctx->patch_bank.patches[id];
-    }
-    char* json = patch_to_json(p);
+    char* json = patch_to_json(s_ctx->patch_bank_manager.bank->patches[id]);
     if (!json) { res.status = 500; return; }
     json_response(res, json);
     patch_json_free(json);
@@ -96,21 +88,18 @@ static void handle_put_patch(const httplib::Request& req, httplib::Response& res
     int id = parse_id(req);
     if (id < 0) { res.status = 400; json_response(res, "{\"error\":\"invalid id\"}"); return; }
 
-    Patch p;
-    {
-        std::shared_lock<std::shared_mutex> lk(s_ctx->patch_rwlock);
-        p = s_ctx->patch_bank.patches[id];
-    }
+    Patch p = s_ctx->patch_bank_manager.bank->patches[id];
     if (!json_to_patch(req.body.c_str(), p)) {
         res.status = 400; json_response(res, "{\"error\":\"invalid json\"}"); return;
     }
+    s_ctx->patch_bank_manager.bank->patches[id] = p;
 
-    CoordinatorEvent ev{};
-    ev.type  = CoordinatorEvent::Type::SavePatch;
-    ev.slot  = (uint8_t)id;
-    ev.patch = p;
-    s_ctx->coordinator_inbox.post(ev);
-
+    save_patch(p, (uint8_t)id, s_ctx->config.patches_dir);
+    SynthMessage msg;
+    msg.destination = PatchControl;
+    msg.parameter = LoadPatch;
+    msg.value.value_uint8_t = id;
+    s_ctx->to_audio_thread.writeNonRt(msg);
     json_response(res, "{\"ok\":true}");
 }
 
@@ -119,31 +108,23 @@ static void handle_delete_patch(const httplib::Request& req, httplib::Response& 
     int id = parse_id(req);
     if (id < 0) { res.status = 400; json_response(res, "{\"error\":\"invalid id\"}"); return; }
 
-    CoordinatorEvent ev{};
-    ev.type = CoordinatorEvent::Type::ClearPatch;
-    ev.slot = (uint8_t)id;
-    s_ctx->coordinator_inbox.post(ev);
-
+    init_default_patch(s_ctx->patch_bank_manager.bank->patches[id]);
+    s_ctx->patch_bank_manager.bank->patches[id].name[0] = '\0';
     json_response(res, "{\"ok\":true}");
 }
 
 static void handle_load_patch(const httplib::Request& req, httplib::Response& res) {
     set_cors(res);
-    int id = parse_id(req);
+    uint8_t id = parse_id(req);
     if (id < 0) { res.status = 400; json_response(res, "{\"error\":\"invalid id\"}"); return; }
-
-    Patch p;
-    {
-        std::shared_lock<std::shared_mutex> lk(s_ctx->patch_rwlock);
-        p = s_ctx->patch_bank.patches[id];
-    }
-
-    CoordinatorEvent ev{};
-    ev.type = CoordinatorEvent::Type::LoadPatch;
-    ev.slot = (uint8_t)id;
-    s_ctx->coordinator_inbox.post(ev);
-
+    SynthMessage msg {};
+    msg.destination = PatchControl;
+    msg.parameter = LoadPatch;
+    msg.value.value_uint8_t = id;
+    s_ctx->to_audio_thread.writeNonRt(msg);
+    Patch p = s_ctx->patch_bank_manager.bank->patches[id];
     char* json = patch_to_json(p);
+    server_notify_patch_change(s_ctx, s_ctx->patch_bank_manager.bank->patches[id], (uint8_t)id);
     if (!json) { res.status = 500; return; }
     json_response(res, json);
     patch_json_free(json);
@@ -163,37 +144,24 @@ static void handle_current_slot(const httplib::Request&, httplib::Response& res)
 
 static void handle_get_params(const httplib::Request&, httplib::Response& res) {
     set_cors(res);
-    Patch snapshot;
-    {
-        std::shared_lock<std::shared_mutex> lk(s_ctx->patch_rwlock);
-        snapshot = s_ctx->patch_bank.patches[s_ctx->patch_bank.current];
-    }
+    const Patch &snapshot = s_ctx->current_patch();
+
     char* json = patch_to_json(snapshot);
     if (!json) { res.status = 500; return; }
     json_response(res, json);
     patch_json_free(json);
 }
+;
 
 static void handle_patch_params(const httplib::Request& req, httplib::Response& res) {
     set_cors(res);
-
-    // Read current state to merge the incoming delta against.
     Patch updated;
-    {
-        std::shared_lock<std::shared_mutex> lk(s_ctx->patch_rwlock);
-        updated = s_ctx->patch_bank.patches[s_ctx->patch_bank.current];
-    }
     if (!json_to_patch(req.body.c_str(), updated)) {
         res.status = 400; json_response(res, "{\"error\":\"invalid json\"}"); return;
     }
-
-    CoordinatorEvent ev{};
-    ev.type  = CoordinatorEvent::Type::PatchDelta;
-    ev.patch = updated;
-    s_ctx->coordinator_inbox.post(ev);
-
-    // Return the intended new state immediately; coordinator applies asynchronously.
+    send_patch_delta(s_ctx, s_ctx->current_patch(), updated);
     char* json = patch_to_json(updated);
+
     if (!json) { res.status = 500; return; }
     json_response(res, json);
     patch_json_free(json);
@@ -339,19 +307,7 @@ static void handle_events(const httplib::Request&, httplib::Response& res) {
     );
 }
 
-// ---------- coordinator → SSE broadcast (called from coordinator thread) ------
-
-void server_broadcast_params_change(AppContext* ctx) {
-    Patch snapshot;
-    {
-        std::shared_lock<std::shared_mutex> lk(ctx->patch_rwlock);
-        snapshot = ctx->patch_bank.patches[ctx->patch_bank.current];
-    }
-    char* json = patch_to_json(snapshot);
-    if (!json) return;
-    sse_broadcast("params_change", json);
-    patch_json_free(json);
-}
+void server_notify_patch_change(AppContext* ctx, const Patch& p, uint8_t slot) {
 
 void server_broadcast_patch_change(AppContext* ctx, uint8_t slot) {
     Patch p;
@@ -374,13 +330,23 @@ void server_broadcast_patch_change(AppContext* ctx, uint8_t slot) {
     cJSON_free(data);
 }
 
+void server_notify_params_change(AppContext* ctx) {
+    const Patch &snapshot = ctx->current_patch();
+
+    char* json = patch_to_json(snapshot);
+    if (!json) return;
+    sse_broadcast("params_change", json);
+    patch_json_free(json);
+}
+
 // ---------- entry point -------------------------------------------------------
 
 static httplib::Server svr;
 
 void server_init(AppContext* ctx) {
     s_ctx = ctx;
-    load_all_patches(ctx->patch_bank, ctx->config.patches_dir);
+
+
 }
 
 void stop_server() {

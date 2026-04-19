@@ -165,12 +165,21 @@ void handle_note_event(uint8_t channel, NoteOnOffEvent event) {
         start_voice(channel, event);
     } else {
         if (!synth.patchConfig.glide_config.legato) {
-            begin_retrigger(synth.state.amp_env_state + channel);
-            begin_retrigger(synth.state.filter_env_state + channel);
+            start_voice(channel, event);
+//            begin_retrigger(synth.state.amp_env_state + channel);
+//            begin_retrigger(synth.state.filter_env_state + channel);
         }
-        begin_glide(&synth.patchConfig.glide_config,
-                    &synth.state.glide_state[channel],
-                    (float)event.note);
+        if (synth.patchConfig.glide_config.time_ms > 0) {
+            begin_glide(&synth.patchConfig.glide_config,
+                        &synth.state.glide_state[channel],
+                        (float)event.note);
+        } else if (synth.patchConfig.glide_config.legato) {
+            glide_snap(&synth.state.glide_state[channel], (float)event.note);
+            update_voice_pitch((float)event.note + synth.state.pitch_bend_offset, channel,
+                &synth.patchConfig.oscillatorArrayConfig,
+                synth.voiceConfig.oscillatorVoiceConfig,
+                synth.patchConfig.unison_detune_cents);
+        }
         synth.voiceConfig.notes[channel] = {event.note, event.vel};
     }
 }

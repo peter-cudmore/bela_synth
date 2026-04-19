@@ -4,20 +4,22 @@
 #include "app_context.h"
 #include "coordinator.h"
 
-static AppContext* g_ctx = nullptr;
 
-void interrupt_handler(int) {
-    if (g_ctx) coordinator_stop(g_ctx);
+
+void interrupt_handler(int)
+{
+    gShouldStop = 1;
     stop_server();
 }
 
 int main() {
     signal(SIGINT,  interrupt_handler);
     signal(SIGTERM, interrupt_handler);
-
+    gShouldStop = 0;
     AppContext ctx{};
-    g_ctx = &ctx;
-
+    if (ctx.patch_bank_manager.init() !=0) {
+        return 1;
+    };
     config_defaults(ctx.config);
     config_load(ctx.config, CONFIG_PATH);
 
@@ -25,8 +27,8 @@ int main() {
         return 1;
 
 
-    // Load patch bank from disk. PatchCoordinator will apply the initial
-    // patch to the RT thread once both are running.
+    // Load patches and apply the initial state before the RT thread starts,
+    // so the synth has valid coefficients from the first audio callback.
     server_init(&ctx);
 
     // Start coordinator: posts LoadPatch{0} to prime the RT FIFO, then

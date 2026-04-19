@@ -12,3 +12,4 @@ struct MidiInterface {
     bool read_rt(SynthMessage& msg);
     bool send(const SynthMessage& msg);
 };
+
