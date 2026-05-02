@@ -2,7 +2,6 @@
 #include "server.h"
 #include "kernel/rt_main.h"
 #include "app_context.h"
-#include "coordinator.h"
 
 
 
@@ -31,12 +30,7 @@ int main() {
     // so the synth has valid coefficients from the first audio callback.
     server_init(&ctx);
 
-    // Start coordinator: posts LoadPatch{0} to prime the RT FIFO, then
-    // begins processing the coordinator_inbox in its own thread.
-    coordinator_start(&ctx);
-
     if (synth_engine_start() != 0) {
-        coordinator_stop(&ctx);
         return 1;
     }
 

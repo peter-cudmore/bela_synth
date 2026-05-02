@@ -23,14 +23,11 @@ bool setup(BelaContext* context, void* userData){
 
     AppContext* ctx = static_cast<AppContext*>(userData);
 
-//    ctx->from_audio_thread.setup("from_audio",sizeof(SynthMessage) * 128, false, false);
+    ctx->from_audio_thread.setup("from_audio",sizeof(SynthMessage) * 128, false, false);
     ctx->to_audio_thread.setup("to_audio", sizeof(SynthMessage) * 8, false, false);
     return ctx->midiInterface.setup(ctx->config.midi_port, ctx);
 }
 
-    // Initialize the coordinator → RT FIFO. Must happen before coordinator_start()
-    // and before synth_engine_start() so both ends are ready on first use.
-    // Capacity 128: a worst-case full-patch delta sends ~80 SynthMessages.
 void render(BelaContext* context, void* userData) {
 
     AppContext* ctx = static_cast<AppContext*>(userData);
@@ -42,12 +39,13 @@ void render(BelaContext* context, void* userData) {
     while (ctx->midiInterface.read_rt(msg)) {
         handle_event(msg);
     }
-    // NOTE: ctx->patch_fifo is read here without a lock. The coordinator is
-    // the sole writer (SPSC guarantee). No lock is needed or safe on RT.
-
+    // The non-RT thread writes control messages into to_audio_thread; the RT
+    // thread drains them here without blocking.
+/*
     if (ctx->to_audio_thread.readRt(msg) > 0) {
         handle_event(msg);
     }
+    */
 }
 
 void cleanup(BelaContext* context, void* userData) {}

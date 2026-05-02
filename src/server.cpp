@@ -1,6 +1,5 @@
 #include "server.h"
 #include "app_context.h"
-#include "coordinator.h"
 #include "patch_bank.h"
 #include "patch.h"
 #include "patch_json.h"
@@ -15,7 +14,6 @@
 #include <httplib.h>
 #include <memory>
 #include <mutex>
-#include <shared_mutex>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -36,6 +34,8 @@ static void set_cors(httplib::Response& res) {
     res.set_header("Access-Control-Allow-Methods", "GET, PUT, POST, PATCH, DELETE, OPTIONS");
     res.set_header("Access-Control-Allow-Headers", "Content-Type");
 }
+
+static void notify_patch_change(const Patch& p, uint8_t slot);
 
 // ---------- patch list --------------------------------------------------------
 
@@ -99,6 +99,8 @@ static void handle_put_patch(const httplib::Request& req, httplib::Response& res
     msg.destination = PatchControl;
     msg.parameter = LoadPatch;
     msg.value.value_uint8_t = id;
+    s_ctx->current_patch_id = (uint8_t)id;
+    s_ctx->patch_bank_manager.bank->current = (uint8_t)id;
     s_ctx->to_audio_thread.writeNonRt(msg);
     json_response(res, "{\"ok\":true}");
 }
@@ -115,16 +117,18 @@ static void handle_delete_patch(const httplib::Request& req, httplib::Response& 
 
 static void handle_load_patch(const httplib::Request& req, httplib::Response& res) {
     set_cors(res);
-    uint8_t id = parse_id(req);
+    int id = parse_id(req);
     if (id < 0) { res.status = 400; json_response(res, "{\"error\":\"invalid id\"}"); return; }
-    SynthMessage msg {};
+    SynthMessage msg{};
     msg.destination = PatchControl;
     msg.parameter = LoadPatch;
-    msg.value.value_uint8_t = id;
+    msg.value.value_uint8_t = (uint8_t)id;
+    s_ctx->current_patch_id = (uint8_t)id;
+    s_ctx->patch_bank_manager.bank->current = (uint8_t)id;
     s_ctx->to_audio_thread.writeNonRt(msg);
-    Patch p = s_ctx->patch_bank_manager.bank->patches[id];
+    const Patch& p = s_ctx->patch_bank_manager.bank->patches[id];
     char* json = patch_to_json(p);
-    server_notify_patch_change(s_ctx, s_ctx->patch_bank_manager.bank->patches[id], (uint8_t)id);
+    notify_patch_change(p, (uint8_t)id);
     if (!json) { res.status = 500; return; }
     json_response(res, json);
     patch_json_free(json);
@@ -133,7 +137,7 @@ static void handle_load_patch(const httplib::Request& req, httplib::Response& re
 static void handle_current_slot(const httplib::Request&, httplib::Response& res) {
     set_cors(res);
     cJSON* root = cJSON_CreateObject();
-    cJSON_AddNumberToObject(root, "slot", (double)s_ctx->patch_bank.current);
+    cJSON_AddNumberToObject(root, "slot", (double)s_ctx->current_patch_id);
     char* json = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     if (json) { json_response(res, json); cJSON_free(json); }
@@ -151,7 +155,6 @@ static void handle_get_params(const httplib::Request&, httplib::Response& res) {
     json_response(res, json);
     patch_json_free(json);
 }
-;
 
 static void handle_patch_params(const httplib::Request& req, httplib::Response& res) {
     set_cors(res);
@@ -307,14 +310,7 @@ static void handle_events(const httplib::Request&, httplib::Response& res) {
     );
 }
 
-void server_notify_patch_change(AppContext* ctx, const Patch& p, uint8_t slot) {
-
-void server_broadcast_patch_change(AppContext* ctx, uint8_t slot) {
-    Patch p;
-    {
-        std::shared_lock<std::shared_mutex> lk(ctx->patch_rwlock);
-        p = ctx->patch_bank.patches[slot];
-    }
+static void notify_patch_change(const Patch& p, uint8_t slot) {
     char* patch_str = patch_to_json(p);
     if (!patch_str) return;
 
@@ -328,15 +324,6 @@ void server_broadcast_patch_change(AppContext* ctx, uint8_t slot) {
     if (!data) return;
     sse_broadcast("patch_change", data);
     cJSON_free(data);
-}
-
-void server_notify_params_change(AppContext* ctx) {
-    const Patch &snapshot = ctx->current_patch();
-
-    char* json = patch_to_json(snapshot);
-    if (!json) return;
-    sse_broadcast("params_change", json);
-    patch_json_free(json);
 }
 
 // ---------- entry point -------------------------------------------------------

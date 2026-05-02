@@ -158,8 +158,8 @@ void retrigger_voice(uint8_t channel, const NoteOnOffEvent event) {
        &synth.state.oscillatorArrayState,
        synth.patchConfig.unison_detune_cents
    );
-    begin_retrigger( synth.voiceConfig.amp_envelopes + channel);
-    begin_retrigger( synth.voiceConfig.filter_envelopes + channel);
+    begin_retrigger(synth.state.amp_env_state + channel);
+    begin_retrigger(synth.state.filter_env_state + channel);
     glide_snap(&synth.state.glide_state[channel], (float)event.note);
     synth.voiceConfig.notes[channel] = {event.note, event.vel};
 
@@ -181,7 +181,7 @@ void handle_note_event(uint8_t channel, NoteOnOffEvent event) {
         return;
     }
     if (!synth.patchConfig.glide_config.legato) {
-        begin_retrigger(channel, event);
+        retrigger_voice(channel, event);
     }
     if (synth.patchConfig.glide_config.time_ms > 0) {
         begin_glide(&synth.patchConfig.glide_config,

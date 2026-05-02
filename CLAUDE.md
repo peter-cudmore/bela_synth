@@ -1,26 +1,18 @@
 # CLAUDE.md
 
-This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+Repository guidance for Claude Code.
 
 ## Build
 
-**Build commands must be run inside WSL** — the cross-compiler and Bela sysroot are WSL-only.
-
-Prerequisites (WSL):
-- `clang`/`clang++` cross-compiler
-- Linaro ARM toolchain at `/usr/local/linaro/arm-bela-linux-gnueabihf`
-- Bela root filesystem mounted at `/mnt/bela` (sysroot)
+Build inside WSL only; the cross-compiler and Bela sysroot are WSL-only.
 
 ```bash
-# Configure (run once, from WSL)
 cd /mnt/c/projects/bass_synth
 cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_TOOLCHAIN_FILE=cmake/bela-toolchain.cmake
-
-# Build
 cmake --build build -j 4
 ```
 
-**Webapp** (React/TypeScript, served from Bela at port 8080):
+## Webapp
 
 ```bash
 cd webapp && pnpm install   # first time
@@ -30,66 +22,35 @@ pnpm run dev                # dev server at :5173, proxies API to 192.168.1.21:8
 
 ## Deploy
 
-Use the `/deploy` skill to build and deploy both the synth binary and webapp to Bela hardware at `192.168.1.21`.
+Use the `/deploy` skill to build and deploy the synth binary and webapp to Bela hardware at `192.168.1.21`.
 
-## Architecture
+## Concurrency model
 
-The synth has three thread contexts:
+Three contexts:
+- **RT audio thread** (`src/kernel/`) — Bela `render()` callback. No blocking, heap allocation, or syscalls.
+- **RT MIDI thread** (`src/midi_io.cpp`) — low-priority RT. Must not block.
+- **Non-RT main/server thread** (`src/main.cpp`, `src/server.cpp`) — HTTP API, SSE, patch management.
 
-- **RT audio thread** (`src/kernel/`) — Bela `render()` callback. Highest priority. **No blocking, no heap allocation, no syscalls.**
-- **RT MIDI thread** (`src/midi_io.cpp`) — Bela's MIDI parser thread. **Low-priority RT.** May use `writeRt` on Pipes. Must not block.
-- **Non-RT thread** (`src/server.cpp`, `src/main.cpp`) — HTTP REST server (port 8080), SSE push to webapp, patch management. Runs on the main thread under Xenomai 3; we must not spawn additional threads ourselves.
-- **Pipes (RT → non-RT)** — `from_audio_thread` carries `SynthMessage`s from the MIDI and audio threads to the server for SSE broadcast. Written with `writeRt`; read with `readNonRt`.
-- **DataFifo (non-RT/MIDI → RT audio)** — `MidiInterface::queue` carries `SynthMessage`s into the audio render loop. Written with `queue.send`; drained each render block.
+Queues and pipes:
+- `MidiInterface::queue` (`DataFifo`) carries MIDI-thread events into the RT audio render loop.
+- `to_audio_thread` (`Pipe`) carries non-RT control messages into the RT audio thread.
+- `from_audio_thread` (`Pipe`) carries RT/MIDI updates back to the server for SSE broadcast.
 
-### Key files
+Invariant: the RT audio thread is the sole writer to synth state.
 
-| File | Role |
-|------|------|
-| `include/messages.hpp` | `SynthMessage`, `Section`/`ParameterType` enums, `Patch` struct, all config structs |
-| `src/kernel/synth.cpp` | RT audio engine — voice allocation, modulation, render loop |
-| `src/kernel/rt_main.h` | `synth_engine_init/start/stop` — Bela lifecycle |
-| `src/server.cpp` | HTTP endpoints + SSE; translates requests into `SynthMessage`s |
-| `src/message_dispatch.cpp` | Routes inbound MIDI CCs and HTTP parameter writes to the RT queue |
-| `src/patch.h/.cpp` | `Patch` struct load/save and `live_patch` management |
-| `src/patch_bank.cpp` | 128-slot patch bank, disk persistence |
-| `webapp/packages/webapp/` | React UI — controls map 1:1 to `Section`/`ParameterType` |
-| `webapp/packages/types/` | Shared TypeScript types mirroring the C++ `Patch` struct |
-| `webapp/packages/mock-server/` | Dev-mode Hono server mocking the C++ HTTP API |
+## Critical invariants
 
-### Message flow
+- `include/messages.hpp` defines `SynthMessage`, parameter enums, and `Patch`. `Patch` layout is binary-compatible (`PATCH_VERSION 3`); do not reorder fields.
+- All code under `src/kernel/` runs in the Bela RT callback: no dynamic allocation, no recursion, no Linux/POSIX APIs, minimal C standard library only.
+- Write kernel code C-style: fixed-size arrays, plain structs, free functions. Avoid STL heap allocators and never use Boost.
 
-```
-MIDI hardware → midi_io → message_dispatch → DataFifo → RT render()
-HTTP client   → server  → message_dispatch ↗
-```
+## Critical files
 
-### Patch binary format
-
-`Patch` struct layout is **binary-compatible** (PATCH_VERSION 3). Field order in `include/messages.hpp` must not be reordered — it maps directly to saved patch files.
-
-## Kernel coding rules (`src/kernel/`)
-
-The kernel runs inside the Bela RT callback. All code under `src/kernel/` must follow these rules without exception:
-
-- **No dynamic allocation** — no `new`, `delete`, `malloc`, `free`, or heap-allocating containers (`std::vector`, `std::string`, etc.)
-- **No recursion** — all call graphs must be statically bounded
-- **No Linux libraries** — no syscalls, no POSIX APIs, no threading primitives
-- **Minimal C standard library** — `<cmath>` intrinsics are acceptable; `<cstdio>`, `<iostream>` are not
-
-Write kernel code C-style: fixed-size arrays, plain structs, free functions. Avoid STL; prefer hand-rolled equivalents with explicit allocation and control flow. Never use Boost.
-
-## Signal path
-
-```
-MIDI ch1–4 → 4 voices → 3 oscs × 2 unison = 6 oscs/voice → SVF Filter → Amp ADSR
-                                                                                   ↓
-                                                                             Stereo mix
-                                                                                   ↓
-                                                Distortion → Chorus → Phaser → Compressor → Delay
-```
-
-4 MIDI channels map to 4 fixed voices (no voice stealing). Post-mix effects run once on the stereo bus.
+- `include/messages.hpp` — message types, enums, patch/config layout
+- `src/kernel/synth.cpp` — RT audio engine, modulation, render loop
+- `src/midi_io.cpp` — MIDI input and RT event forwarding
+- `src/server.cpp` — HTTP endpoints and SSE
+- `src/message_dispatch.cpp` — routes HTTP and MIDI parameter changes into RT-safe messaging
 
 ## Code style
 
