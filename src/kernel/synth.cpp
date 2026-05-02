@@ -151,6 +151,21 @@ void start_voice(uint8_t channel, const NoteOnOffEvent event) {
     if (synth.patchConfig.lfo_config.retrigger)
         lfo_retrigger(&synth.state.lfo_state[channel]);
 }
+void retrigger_voice(uint8_t channel, const NoteOnOffEvent event) {
+    start_oscillators(event.note, apply_velocity_curve(event.vel), channel,
+       &synth.patchConfig.oscillatorArrayConfig,
+       synth.voiceConfig.oscillatorVoiceConfig,
+       &synth.state.oscillatorArrayState,
+       synth.patchConfig.unison_detune_cents
+   );
+    begin_retrigger( synth.voiceConfig.amp_envelopes + channel);
+    begin_retrigger( synth.voiceConfig.filter_envelopes + channel);
+    glide_snap(&synth.state.glide_state[channel], (float)event.note);
+    synth.voiceConfig.notes[channel] = {event.note, event.vel};
+
+    if (synth.patchConfig.lfo_config.retrigger)
+        lfo_retrigger(&synth.state.lfo_state[channel]);
+}
 
 void handle_note_event(uint8_t channel, NoteOnOffEvent event) {
     if (channel >= MAX_VOICES) return;
@@ -163,25 +178,24 @@ void handle_note_event(uint8_t channel, NoteOnOffEvent event) {
 
     if (synth.state.amp_env_state[channel].phase == ADSR_STATE_SILENT) {
         start_voice(channel, event);
-    } else {
-        if (!synth.patchConfig.glide_config.legato) {
-            start_voice(channel, event);
-//            begin_retrigger(synth.state.amp_env_state + channel);
-//            begin_retrigger(synth.state.filter_env_state + channel);
-        }
-        if (synth.patchConfig.glide_config.time_ms > 0) {
-            begin_glide(&synth.patchConfig.glide_config,
-                        &synth.state.glide_state[channel],
-                        (float)event.note);
-        } else if (synth.patchConfig.glide_config.legato) {
-            glide_snap(&synth.state.glide_state[channel], (float)event.note);
-            update_voice_pitch((float)event.note + synth.state.pitch_bend_offset, channel,
-                &synth.patchConfig.oscillatorArrayConfig,
-                synth.voiceConfig.oscillatorVoiceConfig,
-                synth.patchConfig.unison_detune_cents);
-        }
-        synth.voiceConfig.notes[channel] = {event.note, event.vel};
+        return;
     }
+    if (!synth.patchConfig.glide_config.legato) {
+        begin_retrigger(channel, event);
+    }
+    if (synth.patchConfig.glide_config.time_ms > 0) {
+        begin_glide(&synth.patchConfig.glide_config,
+                    &synth.state.glide_state[channel],
+                    (float)event.note);
+    } else if (synth.patchConfig.glide_config.legato) {
+        glide_snap(&synth.state.glide_state[channel], (float)event.note);
+        update_voice_pitch((float)event.note + synth.state.pitch_bend_offset, channel,
+            &synth.patchConfig.oscillatorArrayConfig,
+            synth.voiceConfig.oscillatorVoiceConfig,
+            synth.patchConfig.unison_detune_cents);
+    }
+    synth.voiceConfig.notes[channel] = {event.note, event.vel};
+
 }
 
 static void repitch_all_voices() {

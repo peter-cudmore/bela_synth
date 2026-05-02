@@ -28,7 +28,6 @@ enum ADSR_STATES: uint8_t {
 
 struct ADSRState {
     ADSR_STATES phase;
-    uint32_t elapsed_samples;
     float value;
 };
 

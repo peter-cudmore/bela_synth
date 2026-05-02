@@ -16,7 +16,6 @@ add_executable(bass_synth
         ${SOURCES}
         src/main.cpp
         src/config.cpp
-        src/coordinator.cpp
         src/server.cpp
         src/patch.cpp
         src/patch_bank.cpp

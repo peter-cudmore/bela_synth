@@ -20,13 +20,11 @@ void begin_attack(
 
     compute_adsr_deltas(times, adsrs);
     state->phase = ADSR_STATE_ATTACK;
-    state->elapsed_samples = 0;
     state->value = 0;
 }
 
 void begin_retrigger(ADSRState* state) {
     state->phase = ADSR_STATE_ATTACK;
-    state->elapsed_samples = 0;
 }
 
 
@@ -41,7 +39,6 @@ void begin_release(ADSRState* state) {
         return;
     }
 
-    state->elapsed_samples = 0;
     state->phase = ADSR_STATE_RELEASE;
 }
 
@@ -137,7 +134,6 @@ void render(
                 break;
         }
     }
-    state->elapsed_samples += position;
 }
 
 void render_adsr_into(

@@ -1,6 +1,5 @@
 #include "osc.h"
 #include "../utils.h"
-#include <math.h>
 
 #include "constants.h"
 #include "synth.h"

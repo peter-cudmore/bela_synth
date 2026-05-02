@@ -34,11 +34,13 @@ Use the `/deploy` skill to build and deploy both the synth binary and webapp to 
 
 ## Architecture
 
-The synth has a strict **RT / non-RT thread split**:
+The synth has three thread contexts:
 
-- **RT thread** (`src/kernel/`) — Bela `render()` audio callback. Renders oscillators, ADSR envelopes, SVF filter, and effects chain (distortion, chorus, phaser, compressor, delay). **No blocking, no heap allocation, no syscalls.**
-- **Non-RT thread** (`src/server.cpp`, `src/midi_io.cpp`) — HTTP REST server (port 8080), SSE push to webapp, MIDI parsing, patch management.
-- **Bridge** — All non-RT → RT communication goes through the `DataFifo` message queue using `SynthMessage` structs (defined in `include/messages.hpp`). The RT thread is the **sole writer** to synth/patch state; non-RT threads write to `live_patch` and enqueue messages. Never bypass this.
+- **RT audio thread** (`src/kernel/`) — Bela `render()` callback. Highest priority. **No blocking, no heap allocation, no syscalls.**
+- **RT MIDI thread** (`src/midi_io.cpp`) — Bela's MIDI parser thread. **Low-priority RT.** May use `writeRt` on Pipes. Must not block.
+- **Non-RT thread** (`src/server.cpp`, `src/main.cpp`) — HTTP REST server (port 8080), SSE push to webapp, patch management. Runs on the main thread under Xenomai 3; we must not spawn additional threads ourselves.
+- **Pipes (RT → non-RT)** — `from_audio_thread` carries `SynthMessage`s from the MIDI and audio threads to the server for SSE broadcast. Written with `writeRt`; read with `readNonRt`.
+- **DataFifo (non-RT/MIDI → RT audio)** — `MidiInterface::queue` carries `SynthMessage`s into the audio render loop. Written with `queue.send`; drained each render block.
 
 ### Key files
 
