@@ -1,0 +1,374 @@
+(kicad_sch
+	(version 20250114)
+	(generator "eeschema")
+	(generator_version "9.0")
+	(uuid "8eb4959c-dd57-4e86-ade4-5b84d0afc4c5")
+	(paper "A4")
+	(lib_symbols)
+	(sheet
+		(at 148.59 60.96)
+		(size 19.812 26.67)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "0199a888-50e5-4c7c-b703-86ee0b190b59")
+		(property "Sheetname" "Encoder3"
+			(at 148.59 60.2484 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "Encoder.kicad_sch"
+			(at 148.59 88.2146 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(pin "CCW" input
+			(at 148.59 66.04 180)
+			(uuid "14296044-acc1-4edc-91d8-8b15e26b981e")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "CW" input
+			(at 148.59 68.58 180)
+			(uuid "c076c7b1-4cbe-4740-b454-05352a564871")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "SW" input
+			(at 148.59 71.12 180)
+			(uuid "2688013a-5971-4777-8e0d-75a118a979a3")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(instances
+			(project "control_board"
+				(path "/8eb4959c-dd57-4e86-ade4-5b84d0afc4c5"
+					(page "5")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 110.49 60.96)
+		(size 19.812 26.67)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "7d43bf42-1c99-4f96-9162-bf6df84289be")
+		(property "Sheetname" "Encoder1"
+			(at 110.49 60.2484 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "Encoder.kicad_sch"
+			(at 110.49 88.2146 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(pin "CCW" input
+			(at 110.49 66.04 180)
+			(uuid "e3bdb384-8edd-4fdc-83d2-8c6f1777223c")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "CW" input
+			(at 110.49 68.58 180)
+			(uuid "c8dd41bf-e2cc-4d60-b813-359efef52322")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "SW" input
+			(at 110.49 71.12 180)
+			(uuid "822a4719-61ba-4cb2-93ca-7cf2e5f1bb1c")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(instances
+			(project "control_board"
+				(path "/8eb4959c-dd57-4e86-ade4-5b84d0afc4c5"
+					(page "3")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 109.982 27.178)
+		(size 19.812 26.67)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "801ec34d-c5bb-4be0-b5ef-09ad798385f7")
+		(property "Sheetname" "Encoder"
+			(at 109.982 26.4664 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "Encoder.kicad_sch"
+			(at 109.982 54.4326 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(pin "CCW" input
+			(at 109.982 32.258 180)
+			(uuid "77713274-ee36-42bb-97b5-7fb9494b68f5")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "CW" input
+			(at 109.982 34.798 180)
+			(uuid "ed5b72fe-c8d1-48f9-8b7b-998f45d8f67e")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "SW" input
+			(at 109.982 37.338 180)
+			(uuid "c024a9cb-71e1-48a4-bef0-d2cfa620daff")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(instances
+			(project "control_board"
+				(path "/8eb4959c-dd57-4e86-ade4-5b84d0afc4c5"
+					(page "2")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 147.32 24.13)
+		(size 19.812 26.67)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "b66be4be-70d8-4c4f-8197-706f3340cd6d")
+		(property "Sheetname" "Encoder2"
+			(at 147.32 23.4184 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "Encoder.kicad_sch"
+			(at 147.32 51.3846 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(pin "CCW" input
+			(at 147.32 29.21 180)
+			(uuid "eb711cd9-3982-4d7f-977b-8df184c5bb95")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "CW" input
+			(at 147.32 31.75 180)
+			(uuid "8e50dab8-4a92-4266-a168-a6d555ec3966")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "SW" input
+			(at 147.32 34.29 180)
+			(uuid "81fcfc89-218c-44ab-a9fa-9d0a0c1e63e6")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(instances
+			(project "control_board"
+				(path "/8eb4959c-dd57-4e86-ade4-5b84d0afc4c5"
+					(page "4")
+				)
+			)
+		)
+	)
+	(sheet
+		(at 189.23 26.67)
+		(size 19.812 26.67)
+		(exclude_from_sim no)
+		(in_bom yes)
+		(on_board yes)
+		(dnp no)
+		(fields_autoplaced yes)
+		(stroke
+			(width 0.1524)
+			(type solid)
+		)
+		(fill
+			(color 0 0 0 0.0000)
+		)
+		(uuid "dd763433-28e2-49f8-9739-96692a5f3e6c")
+		(property "Sheetname" "Encoder4"
+			(at 189.23 25.9584 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left bottom)
+			)
+		)
+		(property "Sheetfile" "Encoder.kicad_sch"
+			(at 189.23 53.9246 0)
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left top)
+			)
+		)
+		(pin "CCW" input
+			(at 189.23 31.75 180)
+			(uuid "8a3af1c2-000d-4aa7-8c47-9d0aeafebf36")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "CW" input
+			(at 189.23 34.29 180)
+			(uuid "d79c532f-db9a-401a-b638-b1681ca14902")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(pin "SW" input
+			(at 189.23 36.83 180)
+			(uuid "7a58876e-d3b9-4d63-a429-3b8bac2b2e7d")
+			(effects
+				(font
+					(size 1.27 1.27)
+				)
+				(justify left)
+			)
+		)
+		(instances
+			(project "control_board"
+				(path "/8eb4959c-dd57-4e86-ade4-5b84d0afc4c5"
+					(page "6")
+				)
+			)
+		)
+	)
+	(sheet_instances
+		(path "/"
+			(page "1")
+		)
+	)
+	(embedded_fonts no)
+)
