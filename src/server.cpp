@@ -16,6 +16,8 @@
 #include <microhttpd.h>
 #include <new>
 #include <string>
+#include <memory>
+#include <vector>
 #include <sys/select.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -26,15 +28,28 @@ constexpr uint16_t kServerPort = 8080;
 constexpr const char* kStaticRoot = "/root/bass_synth/webapp";
 constexpr const char* kJsonContentType = "application/json";
 constexpr const char* kBinaryContentType = "application/octet-stream";
+constexpr const char* kSseContentType = "text/event-stream";
+constexpr size_t kSseBlockSize = 1024;
+constexpr size_t kMaxSsePendingBytes = 256 * 1024;
+constexpr long kPipePollTimeoutMs = 25;
 char kEmptyBody[] = "";
+
+struct SseClient {
+    MHD_Connection* connection = nullptr;
+    std::string pending;
+    bool suspended = false;
+    bool closing = false;
+};
 
 struct RequestContext {
     std::string body;
+    std::unique_ptr<SseClient> sse_client;
 };
 
 AppContext* s_ctx = nullptr;
 struct MHD_Daemon* s_daemon = nullptr;
 std::atomic<bool> s_stop_requested{false};
+std::vector<SseClient*> s_sse_clients;
 
 bool is_exact_path(const char* url, const char* expected) {
     return url != nullptr && std::strcmp(url, expected) == 0;
@@ -235,6 +250,286 @@ bool resolve_static_path(const char* url, std::string& out_path) {
     }
 
     return false;
+}
+
+constexpr uint16_t message_id(Section section, ParameterType parameter) {
+    return (static_cast<uint16_t>(parameter) << 8) | static_cast<uint16_t>(section);
+}
+
+void unregister_sse_client(SseClient* client) {
+    if (client == nullptr) {
+        return;
+    }
+    s_sse_clients.erase(std::remove(s_sse_clients.begin(), s_sse_clients.end(), client),
+                        s_sse_clients.end());
+}
+
+void resume_sse_client(SseClient& client) {
+    if (!client.suspended) {
+        return;
+    }
+    client.suspended = false;
+    MHD_resume_connection(client.connection);
+}
+
+void resume_all_sse_clients() {
+    for (SseClient* client : s_sse_clients) {
+        if (client != nullptr) {
+            resume_sse_client(*client);
+        }
+    }
+}
+
+void append_sse_frame(SseClient& client, const std::string& frame) {
+    if (client.closing) {
+        return;
+    }
+    if (client.pending.size() + frame.size() > kMaxSsePendingBytes) {
+        client.closing = true;
+        resume_sse_client(client);
+        return;
+    }
+    client.pending.append(frame);
+    resume_sse_client(client);
+}
+
+std::string format_sse_event(const char* event_name, const std::string& data) {
+    std::string frame;
+    frame.reserve(std::strlen(event_name) + data.size() + 16);
+    frame.append("event: ");
+    frame.append(event_name);
+    frame.append("\ndata: ");
+    frame.append(data);
+    frame.append("\n\n");
+    return frame;
+}
+
+void broadcast_sse_event(const char* event_name, const std::string& data) {
+    if (s_sse_clients.empty()) {
+        return;
+    }
+    const std::string frame = format_sse_event(event_name, data);
+    for (SseClient* client : s_sse_clients) {
+        if (client != nullptr) {
+            append_sse_frame(*client, frame);
+        }
+    }
+}
+
+bool serialize_patch_json(const Patch& patch, std::string& out) {
+    char* json = patch_to_json(patch);
+    if (json == nullptr) {
+        return false;
+    }
+    out.assign(json);
+    patch_json_free(json);
+    return true;
+}
+
+bool serialize_patch_change_json(uint8_t slot, const Patch& patch, std::string& out) {
+    std::string patch_json;
+    if (!serialize_patch_json(patch, patch_json)) {
+        return false;
+    }
+    out.clear();
+    out.reserve(patch_json.size() + 32);
+    out.append("{\"slot\":");
+    out.append(std::to_string(slot));
+    out.append(",\"patch\":");
+    out.append(patch_json);
+    out.push_back('}');
+    return true;
+}
+
+ssize_t sse_content_reader(void* cls, uint64_t, char* buf, size_t max) {
+    SseClient* client = static_cast<SseClient*>(cls);
+    if (client == nullptr || client->closing) {
+        return MHD_CONTENT_READER_END_WITH_ERROR;
+    }
+    if (client->pending.empty()) {
+        client->suspended = true;
+        MHD_suspend_connection(client->connection);
+        return 0;
+    }
+
+    const size_t count = std::min(max, client->pending.size());
+    std::memcpy(buf, client->pending.data(), count);
+    client->pending.erase(0, count);
+    client->suspended = false;
+    return static_cast<ssize_t>(count);
+}
+
+bool apply_message_to_patch(Patch& patch, const SynthMessage& msg) {
+    switch (message_id(msg.destination, msg.parameter)) {
+        case message_id(Osc1, Waveform): patch.Osc1_Waveform = msg.value.value_WaveformEnum; return true;
+        case message_id(Osc2, Waveform): patch.Osc2_Waveform = msg.value.value_WaveformEnum; return true;
+        case message_id(Osc3, Waveform): patch.Osc3_Waveform = msg.value.value_WaveformEnum; return true;
+        case message_id(Filter, Mode): patch.Filter_Mode = msg.value.value_FilterModeEnum; return true;
+
+        case message_id(Osc1, Coarse): patch.Osc1_Coarse = msg.value.value_int8_t; return true;
+        case message_id(Osc1, Fine): patch.Osc1_Fine = msg.value.value_int8_t; return true;
+        case message_id(Osc1, Gain): patch.Osc1_Gain = msg.value.value_float; return true;
+        case message_id(Osc2, Coarse): patch.Osc2_Coarse = msg.value.value_int8_t; return true;
+        case message_id(Osc2, Fine): patch.Osc2_Fine = msg.value.value_int8_t; return true;
+        case message_id(Osc2, Gain): patch.Osc2_Gain = msg.value.value_float; return true;
+        case message_id(Osc3, Coarse): patch.Osc3_Coarse = msg.value.value_int8_t; return true;
+        case message_id(Osc3, Fine): patch.Osc3_Fine = msg.value.value_int8_t; return true;
+        case message_id(Osc3, Gain): patch.Osc3_Gain = msg.value.value_float; return true;
+
+        case message_id(Filter, Resonance): patch.Filter_Resonance = msg.value.value_float; return true;
+        case message_id(Filter, Cutoff): patch.Filter_Cutoff = msg.value.value_float; return true;
+        case message_id(Filter, Emphasis): patch.Filter_Emphasis = msg.value.value_float; return true;
+        case message_id(Filter, Attack): patch.Filter_Attack = msg.value.value_float; return true;
+        case message_id(Filter, Decay): patch.Filter_Decay = msg.value.value_float; return true;
+        case message_id(Filter, Sustain): patch.Filter_Sustain = msg.value.value_float; return true;
+        case message_id(Filter, Release): patch.Filter_Release = msg.value.value_float; return true;
+
+        case message_id(Amp, Gain): patch.Amp_Gain = msg.value.value_float; return true;
+        case message_id(Amp, Attack): patch.Amp_Attack = msg.value.value_float; return true;
+        case message_id(Amp, Decay): patch.Amp_Decay = msg.value.value_float; return true;
+        case message_id(Amp, Sustain): patch.Amp_Sustain = msg.value.value_float; return true;
+        case message_id(Amp, Release): patch.Amp_Release = msg.value.value_float; return true;
+
+        case message_id(Glide, GlideTime): patch.Glide_GlideTime = msg.value.value_float; return true;
+        case message_id(Glide, Legato): patch.Glide_Legato = msg.value.value_uint8_t; return true;
+
+        case message_id(Unison, UnisonDetune): patch.Unison_UnisonDetune = msg.value.value_float; return true;
+        case message_id(Unison, UnisonSpread): patch.Unison_UnisonSpread = msg.value.value_float; return true;
+
+        case message_id(Lfo, Waveform): patch.lfo_config.waveform = static_cast<LfoWaveform>(msg.value.value_uint8_t); return true;
+        case message_id(Lfo, Rate): patch.lfo_config.rate_hz = msg.value.value_float; return true;
+        case message_id(Lfo, Sync): patch.lfo_config.sync = (msg.value.value_uint8_t != 0); return true;
+        case message_id(Lfo, Retrig): patch.lfo_config.retrigger = (msg.value.value_uint8_t != 0); return true;
+
+        case message_id(Distortion, Enabled): patch.effects_config.distortion.enabled = (msg.value.value_uint8_t != 0); return true;
+        case message_id(Distortion, Drive): patch.effects_config.distortion.drive = msg.value.value_float; return true;
+        case message_id(Distortion, Level): patch.effects_config.distortion.level = msg.value.value_float; return true;
+
+        case message_id(Chorus, Enabled): patch.effects_config.chorus.enabled = (msg.value.value_uint8_t != 0); return true;
+        case message_id(Chorus, Rate): patch.effects_config.chorus.rate = msg.value.value_float; return true;
+        case message_id(Chorus, Depth): patch.effects_config.chorus.depth = msg.value.value_float; return true;
+        case message_id(Chorus, Mix): patch.effects_config.chorus.mix = msg.value.value_float; return true;
+
+        case message_id(Phaser, Enabled): patch.effects_config.phaser.enabled = (msg.value.value_uint8_t != 0); return true;
+        case message_id(Phaser, Rate): patch.effects_config.phaser.rate = msg.value.value_float; return true;
+        case message_id(Phaser, Depth): patch.effects_config.phaser.depth = msg.value.value_float; return true;
+        case message_id(Phaser, Feedback): patch.effects_config.phaser.feedback = msg.value.value_float; return true;
+        case message_id(Phaser, Mix): patch.effects_config.phaser.mix = msg.value.value_float; return true;
+
+        case message_id(Compressor, Enabled): patch.effects_config.compressor.enabled = (msg.value.value_uint8_t != 0); return true;
+        case message_id(Compressor, Threshold): patch.effects_config.compressor.threshold = msg.value.value_float; return true;
+        case message_id(Compressor, Ratio): patch.effects_config.compressor.ratio = msg.value.value_float; return true;
+        case message_id(Compressor, Attack): patch.effects_config.compressor.attack = msg.value.value_float; return true;
+        case message_id(Compressor, Release): patch.effects_config.compressor.release = msg.value.value_float; return true;
+
+        case message_id(Delay, Enabled): patch.effects_config.delay.enabled = (msg.value.value_uint8_t != 0); return true;
+        case message_id(Delay, Time): patch.effects_config.delay.time = msg.value.value_float; return true;
+        case message_id(Delay, Feedback): patch.effects_config.delay.feedback = msg.value.value_float; return true;
+        case message_id(Delay, Mix): patch.effects_config.delay.mix = msg.value.value_float; return true;
+
+        case message_id(ModMatrix, SlotSource):
+            if (msg.mod_slot >= N_MOD_SLOTS) return false;
+            patch.mod_slots[msg.mod_slot].source = static_cast<ModSource>(msg.value.value_uint8_t);
+            return true;
+        case message_id(ModMatrix, SlotTarget):
+            if (msg.mod_slot >= N_MOD_SLOTS) return false;
+            patch.mod_slots[msg.mod_slot].target = static_cast<ModTarget>(msg.value.value_uint8_t);
+            return true;
+        case message_id(ModMatrix, SlotAmount):
+            if (msg.mod_slot >= N_MOD_SLOTS) return false;
+            patch.mod_slots[msg.mod_slot].amount = msg.value.value_float;
+            return true;
+
+        default:
+            return false;
+    }
+}
+
+void broadcast_pipe_message(const SynthMessage& msg) {
+    if (s_ctx == nullptr || s_ctx->patch_bank_manager.bank == nullptr) {
+        return;
+    }
+    if (msg.destination == PatchControl && msg.parameter == LoadPatch) {
+        if (msg.value.value_uint8_t >= MAX_PATCHES) {
+            return;
+        }
+        s_ctx->current_patch_id = msg.value.value_uint8_t;
+        s_ctx->patch_bank_manager.bank->current = msg.value.value_uint8_t;
+
+        std::string payload;
+        if (!serialize_patch_change_json(s_ctx->current_patch_id, s_ctx->current_patch(), payload)) {
+            std::fprintf(stderr, "Failed to serialize SSE patch_change payload\n");
+            return;
+        }
+        broadcast_sse_event("patch_change", payload);
+        return;
+    }
+
+    Patch& patch = s_ctx->patch_bank_manager.bank->patches[s_ctx->current_patch_id];
+    if (!apply_message_to_patch(patch, msg)) {
+        return;
+    }
+
+    std::string payload;
+    if (!serialize_patch_json(patch, payload)) {
+        std::fprintf(stderr, "Failed to serialize SSE params_change payload\n");
+        return;
+    }
+    broadcast_sse_event("params_change", payload);
+}
+
+bool drain_pipe_events() {
+    if (s_ctx == nullptr) {
+        return false;
+    }
+
+    bool drained_any = false;
+    SynthMessage msg{};
+    while (s_ctx->from_audio_thread.readNonRt(msg) > 0) {
+        drained_any = true;
+        broadcast_pipe_message(msg);
+    }
+    return drained_any;
+}
+
+int handle_sse_request(struct MHD_Connection* connection, RequestContext& request) {
+    if (request.sse_client != nullptr) {
+        return MHD_YES;
+    }
+
+    auto client = std::make_unique<SseClient>();
+    client->connection = connection;
+    client->pending = ": connected\n\n";
+    request.sse_client = std::move(client);
+    s_sse_clients.push_back(request.sse_client.get());
+
+    struct MHD_Response* response = MHD_create_response_from_callback(
+        MHD_SIZE_UNKNOWN,
+        kSseBlockSize,
+        &sse_content_reader,
+        request.sse_client.get(),
+        nullptr);
+    if (response == nullptr) {
+        unregister_sse_client(request.sse_client.get());
+        request.sse_client.reset();
+        return MHD_NO;
+    }
+
+    if (MHD_YES != MHD_add_response_header(response, MHD_HTTP_HEADER_CONTENT_TYPE, kSseContentType) ||
+        MHD_YES != MHD_add_response_header(response, MHD_HTTP_HEADER_CACHE_CONTROL, "no-cache") ||
+        MHD_YES != MHD_add_response_header(response, MHD_HTTP_HEADER_CONNECTION, "keep-alive")) {
+        unregister_sse_client(request.sse_client.get());
+        request.sse_client.reset();
+        MHD_destroy_response(response);
+        return MHD_NO;
+    }
+
+    const int result = queue_response(connection, MHD_HTTP_OK, response, true);
+    if (result != MHD_YES) {
+        unregister_sse_client(request.sse_client.get());
+        request.sse_client.reset();
+    }
+    return result;
 }
 
 int handle_list_patches(struct MHD_Connection* connection) {
@@ -442,7 +737,7 @@ int handle_health(struct MHD_Connection* connection) {
 int handle_api_request(struct MHD_Connection* connection,
                                    const char* url,
                                    const char* method,
-                                   const RequestContext& request) {
+                                   RequestContext& request) {
     if (is_exact_path(url, "/api/patches")) {
         if (std::strcmp(method, MHD_HTTP_METHOD_GET) == 0) {
             return handle_list_patches(connection);
@@ -479,6 +774,13 @@ int handle_api_request(struct MHD_Connection* connection,
     if (is_exact_path(url, "/api/current-slot")) {
         if (std::strcmp(method, MHD_HTTP_METHOD_GET) == 0) {
             return handle_current_slot(connection);
+        }
+        return queue_api_method_not_allowed(connection);
+    }
+
+    if (is_exact_path(url, "/api/events")) {
+        if (std::strcmp(method, MHD_HTTP_METHOD_GET) == 0) {
+            return handle_sse_request(connection, request);
         }
         return queue_api_method_not_allowed(connection);
     }
@@ -551,7 +853,11 @@ int handle_static_request(struct MHD_Connection* connection,
 }
 
 void request_completed(void*, struct MHD_Connection*, void** req_cls, MHD_RequestTerminationCode) {
-    delete static_cast<RequestContext*>(*req_cls);
+    RequestContext* request = static_cast<RequestContext*>(*req_cls);
+    if (request != nullptr && request->sse_client != nullptr) {
+        unregister_sse_client(request->sse_client.get());
+    }
+    delete request;
     *req_cls = nullptr;
 }
 
@@ -614,7 +920,7 @@ void stop_server() {
 
 void run_server(AppContext* ctx) {
     s_ctx = ctx;
-    s_daemon = MHD_start_daemon(MHD_USE_DEBUG,
+    s_daemon = MHD_start_daemon(MHD_USE_DEBUG | MHD_USE_SUSPEND_RESUME,
                                 kServerPort,
                                 nullptr,
                                 nullptr,
@@ -646,12 +952,16 @@ void run_server(AppContext* ctx) {
         }
 
         timeval timeout {};
-        timeval* timeout_ptr = nullptr;
+        timeout.tv_sec = 0;
+        timeout.tv_usec = kPipePollTimeoutMs * 1000;
+        timeval* timeout_ptr = &timeout;
         MHD_UNSIGNED_LONG_LONG timeout_ms = 0;
         if (MHD_YES == MHD_get_timeout(s_daemon, &timeout_ms)) {
-            timeout.tv_sec = static_cast<long>(timeout_ms / 1000);
-            timeout.tv_usec = static_cast<long>((timeout_ms % 1000) * 1000);
-            timeout_ptr = &timeout;
+            const MHD_UNSIGNED_LONG_LONG bounded_ms = std::min<MHD_UNSIGNED_LONG_LONG>(
+                timeout_ms,
+                static_cast<MHD_UNSIGNED_LONG_LONG>(kPipePollTimeoutMs));
+            timeout.tv_sec = static_cast<long>(bounded_ms / 1000);
+            timeout.tv_usec = static_cast<long>((bounded_ms % 1000) * 1000);
         }
 
         const int ready = select(static_cast<int>(max_fd) + 1,
@@ -669,12 +979,23 @@ void run_server(AppContext* ctx) {
             FD_ZERO(&except_fds);
         }
 
+        const bool drained_events = drain_pipe_events();
+
         if (MHD_YES != MHD_run_from_select(s_daemon, &read_fds, &write_fds, &except_fds)) {
             std::fprintf(stderr, "HTTP server event loop failed\n");
             break;
         }
+        if (drained_events && !s_sse_clients.empty() && MHD_YES != MHD_run(s_daemon)) {
+            std::fprintf(stderr, "HTTP server SSE pump failed\n");
+            break;
+        }
     }
 
+    resume_all_sse_clients();
+    if (!s_sse_clients.empty()) {
+        MHD_run(s_daemon);
+    }
     MHD_stop_daemon(s_daemon);
     s_daemon = nullptr;
+    s_sse_clients.clear();
 }
