@@ -1,5 +1,6 @@
 #include "patch.h"
 #include <stdio.h>
+#include <stddef.h>
 #include <string.h>
 #include <sys/stat.h>
 
@@ -140,9 +141,11 @@ void send_patch_delta(AppContext* context, const Patch& o, const Patch& n) {
     if (o.Amp_Sustain != n.Amp_Sustain) send_float(context, Amp, Sustain, n.Amp_Sustain);
     if (o.Amp_Release != n.Amp_Release) send_float(context, Amp, Release, n.Amp_Release);
 
-    // Glide
+    // Glide / mono
     if (o.Glide_GlideTime != n.Glide_GlideTime) send_float(context, Glide, GlideTime, n.Glide_GlideTime);
-    if (o.Glide_Legato    != n.Glide_Legato)    send_uint8(context, Glide, Legato,    n.Glide_Legato);
+    if (o.Glide_Mode      != n.Glide_Mode)      send_uint8(context, Glide, Mode, static_cast<uint8_t>(n.Glide_Mode));
+    if (o.Mono_EnvelopeLegato != n.Mono_EnvelopeLegato)
+        send_uint8(context, Mono, EnvelopeLegato, n.Mono_EnvelopeLegato);
 
     // Unison
     if (o.Unison_UnisonDetune != n.Unison_UnisonDetune)
@@ -214,6 +217,54 @@ void send_patch_delta(AppContext* context, const Patch& o, const Patch& n) {
     }
 }
 
+struct PatchV3 {
+    WaveformEnum   Osc1_Waveform       = SAW;
+    WaveformEnum   Osc2_Waveform       = SAW;
+    WaveformEnum   Osc3_Waveform       = SAW;
+    FilterModeEnum Filter_Mode         = LP;
+    int8_t         Osc1_Coarse         = 0;
+    int8_t         Osc1_Fine           = 0;
+    float          Osc1_Gain           = 1.0f;
+    int8_t         Osc2_Coarse         = 0;
+    int8_t         Osc2_Fine           = 0;
+    float          Osc2_Gain           = 0.0f;
+    int8_t         Osc3_Coarse         = 0;
+    int8_t         Osc3_Fine           = 0;
+    float          Osc3_Gain           = 0.0f;
+    float          Filter_Resonance    = 0.3f;
+    float          Amp_Gain            = 0.8f;
+    float          Filter_Cutoff       = 2000.0f;
+    float          Filter_Attack       = 10.0f;
+    float          Filter_Decay        = 200.0f;
+    float          Filter_Sustain      = 0.7f;
+    float          Filter_Release      = 300.0f;
+    float          Filter_Emphasis     = 0.5f;
+    float          Amp_Attack          = 10.0f;
+    float          Amp_Decay           = 200.0f;
+    float          Amp_Sustain         = 0.7f;
+    float          Amp_Release         = 300.0f;
+    float          Glide_GlideTime     = 0.0f;
+    uint8_t        Glide_Legato        = 0;
+    float          Unison_UnisonDetune = 10.0f;
+    float          Unison_UnisonSpread = 1.0f;
+    char           name[32]            = "Init";
+    ModSlot        mod_slots[N_MOD_SLOTS] = {};
+    LfoConfig      lfo_config             = {};
+    EffectsConfig  effects_config         = {};
+};
+
+static_assert(sizeof(PatchV3) == sizeof(Patch), "PatchV3 layout diverged");
+static_assert(offsetof(PatchV3, Unison_UnisonDetune) == offsetof(Patch, Unison_UnisonDetune),
+    "PatchV3 migration assumes stable unison offset");
+
+static Patch migrate_patch_v3(const PatchV3& legacy) {
+    Patch patch{};
+    memcpy(&patch, &legacy, sizeof(legacy));
+    patch.Glide_Mode = legacy.Glide_Legato ? GLIDE_LEGATO : GLIDE_OFF;
+    patch.Mono_EnvelopeLegato = legacy.Glide_Legato ? 1 : 0;
+    return patch;
+}
+
 // ---- Patch file I/O ---------------------------------------------------------
 
 bool save_patch(const Patch& patch, uint8_t slot, const char* patches_dir) {
@@ -241,11 +292,16 @@ bool load_patch(uint8_t slot, Patch& out, const char* patches_dir) {
     PatchFileHeader header{};
     bool ok = false;
 
-    if (fread(&header, sizeof(header), 1, f) == 1
-            && header.magic   == PATCH_MAGIC
-            && header.version == PATCH_VERSION
-            && header.size    == sizeof(Patch)) {
-        ok = (fread(&out, sizeof(Patch), 1, f) == 1);
+    if (fread(&header, sizeof(header), 1, f) == 1 && header.magic == PATCH_MAGIC) {
+        if (header.version == PATCH_VERSION && header.size == sizeof(Patch)) {
+            ok = (fread(&out, sizeof(Patch), 1, f) == 1);
+        } else if (header.version == PATCH_VERSION_V3 && header.size == sizeof(PatchV3)) {
+            PatchV3 legacy{};
+            if (fread(&legacy, sizeof(PatchV3), 1, f) == 1) {
+                out = migrate_patch_v3(legacy);
+                ok = true;
+            }
+        }
     }
 
     fclose(f);

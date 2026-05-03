@@ -1,6 +1,7 @@
 cmake_minimum_required(VERSION 3.10)
 project(bass_synth)
 
+enable_testing()
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
@@ -50,3 +51,17 @@ target_link_libraries(bass_synth
 )
 
 
+
+add_executable(mono_glide_test
+        tests/mono_glide_test.cpp
+        src/kernel/glide.cpp
+)
+
+target_include_directories(mono_glide_test
+        PUBLIC
+        include
+        src
+        src/kernel
+)
+
+add_test(NAME mono_glide_test COMMAND mono_glide_test)

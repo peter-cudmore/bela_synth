@@ -73,7 +73,7 @@ static const CCEntry cc_table[] = {
     { 37, Amp,    Sustain,      KLASS_TAG_float,          CC_SCALE_LINEAR,       0.0f,         1.0f       },
     { 72, Amp,    Release,      KLASS_TAG_float,          CC_SCALE_POSITIVE_LOG, 1.0f,      2000.0f      },
     { 76, Glide,  GlideTime,    KLASS_TAG_float,          CC_SCALE_ZERO_LOG,     1.0f,      2000.0f      },
-    { 68, Glide,  Legato,       KLASS_TAG_uint8_t,        CC_SCALE_LINEAR,       0.0f,         1.0f       },
+    { 68, Glide,  Mode,         KLASS_TAG_uint8_t,        CC_SCALE_LINEAR,       0.0f,         2.0f       },
     { 77, Unison, UnisonDetune, KLASS_TAG_float,          CC_SCALE_LINEAR,       0.0f,       100.0f      },
     { 78, Unison, UnisonSpread, KLASS_TAG_float,          CC_SCALE_LINEAR,       0.0f,         1.0f       },
 };

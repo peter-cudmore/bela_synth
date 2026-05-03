@@ -1,9 +1,18 @@
-import { MAX_LEVEL_GAIN, type OscParams, type Patch } from '@bela/types'
+import { MAX_LEVEL_GAIN, type GlideMode, type OscParams, type Patch } from '@bela/types'
 import Toggle from '../controls/Toggle.tsx'
 import Panel from '../controls/Panel.tsx'
 import Knob from '../controls/Knob.tsx'
 import WaveformSelect from '../controls/WaveformSelect.tsx'
 import { usePatchStore } from '../../store/patchStore.ts'
+
+const GLIDE_MODES: { value: GlideMode; label: string }[] = [
+  { value: 'off', label: 'Off' },
+  { value: 'legato', label: 'Legato' },
+  { value: 'always', label: 'Always' },
+]
+
+const SELECT_CLASS =
+  'bg-gray-800 border border-gray-700 rounded text-xs text-gray-300 px-2 py-1 focus:outline-none focus:border-accent'
 
 export default function OscillatorPanel() {
   const { editingPatch, updateParam } = usePatchStore()
@@ -39,10 +48,22 @@ export default function OscillatorPanel() {
           })}
         </div>
 
-        <div className="flex items-center gap-4 border-t border-gray-700 pt-2">
+        <div className="flex items-end gap-4 border-t border-gray-700 pt-2">
+          <label className="flex flex-col gap-1 text-xs text-gray-500">
+            <span>Glide Mode</span>
+            <select
+              value={editingPatch.glide.mode}
+              onChange={(e) => updateParam((p) => ({ ...p, glide: { ...p.glide, mode: e.target.value as GlideMode } }))}
+              className={SELECT_CLASS}
+            >
+              {GLIDE_MODES.map((mode) => (
+                <option key={mode.value} value={mode.value}>{mode.label}</option>
+              ))}
+            </select>
+          </label>
           <Toggle
-            value={editingPatch.glide.legato} label="Legato"
-            onChange={(v) => updateParam((p) => ({ ...p, glide: { ...p.glide, legato: v } }))}
+            value={editingPatch.mono.envelope_legato} label="Envelope Legato"
+            onChange={(v) => updateParam((p) => ({ ...p, mono: { ...p.mono, envelope_legato: v } }))}
           />
           <Knob
             value={editingPatch.glide.time} min={0} max={2} label="Time"

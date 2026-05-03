@@ -12,6 +12,7 @@ struct NoteOnOffEvent {
 
 enum WaveformEnum : uint8_t { SAW, SQR, SIN };
 enum FilterModeEnum : uint8_t { HP, LP };
+enum GlideModeEnum : uint8_t { GLIDE_OFF, GLIDE_LEGATO, GLIDE_ALWAYS };
 
 // ---- Section and ParameterType ----------------------------------------------
 //
@@ -29,6 +30,7 @@ enum Section : uint8_t {
     Filter,
     Amp,
     Glide,
+    Mono,
     Unison,
     Lfo,
     Distortion,
@@ -47,7 +49,7 @@ enum ParameterType : uint8_t {
     Coarse,         // Osc1/2/3: int8_t semitones
     Fine,           // Osc1/2/3: int8_t cents
     Gain,           // Osc1/2/3, Amp: float gain factor (0 = mute, up to +6 dB)
-    Mode,           // Filter: FilterModeEnum
+    Mode,           // Filter: FilterModeEnum; Glide: GlideModeEnum
     Cutoff,         // Filter: float Hz
     Resonance,      // Filter: float 0-1
     Emphasis,       // Filter: float -1-1 bipolar env depth
@@ -56,7 +58,7 @@ enum ParameterType : uint8_t {
     Sustain,        // Filter, Amp: float 0-1
     Release,        // Filter, Amp: float ms; Compressor: float s
     GlideTime,      // Glide: float ms
-    Legato,         // Glide: uint8_t 0/1
+    EnvelopeLegato, // Mono: uint8_t 0/1
     UnisonDetune,   // Unison: float cents
     UnisonSpread,   // Unison: float 0-1
     NoteEvents,     // Global: NoteOnOffEvent
@@ -93,6 +95,7 @@ union ParameterValue {
     uint8_t        value_uint8_t;
     WaveformEnum   value_WaveformEnum;
     FilterModeEnum value_FilterModeEnum;
+    GlideModeEnum  value_GlideModeEnum;
     NoteOnOffEvent noteEvent;
 };
 
@@ -186,8 +189,7 @@ struct EffectsConfig {
 
 // ---- Patch ------------------------------------------------------------------
 // Field order preserves the original PARAMETERS macro expansion order exactly
-// for binary patch file compatibility (PATCH_VERSION 3).
-
+// for binary patch file compatibility (PATCH_VERSION 4).
 struct Patch {
     // Oscillators
     WaveformEnum   Osc1_Waveform       = SAW;
@@ -217,9 +219,10 @@ struct Patch {
     float          Amp_Decay           = 200.0f;
     float          Amp_Sustain         = 0.7f;
     float          Amp_Release         = 300.0f;
-    // Glide
-    float          Glide_GlideTime     = 0.0f;
-    uint8_t        Glide_Legato        = 0;
+    // Glide / mono
+    float          Glide_GlideTime      = 0.0f;
+    GlideModeEnum  Glide_Mode           = GLIDE_OFF;
+    uint8_t        Mono_EnvelopeLegato  = 0;
     // Unison
     float          Unison_UnisonDetune = 10.0f;
     float          Unison_UnisonSpread = 1.0f;

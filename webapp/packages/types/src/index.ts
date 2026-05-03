@@ -39,9 +39,14 @@ export interface UnisonParams {
   spread: number  // 0.0–1.0
 }
 
+export type GlideMode = 'off' | 'legato' | 'always'
 export interface GlideParams {
   time: number     // seconds, 0.0 = glide off, 2.0 = max glide
-  legato: boolean
+  mode: GlideMode
+}
+
+export interface MonoParams {
+  envelope_legato: boolean
 }
 
 export interface DistortionParams {
@@ -123,6 +128,7 @@ export interface Patch {
   filter: FilterParams
   amp: AmpParams
   glide: GlideParams
+  mono: MonoParams
   effects: EffectsParams
   lfo: LfoConfig
   mod_matrix: ModSlot[]
@@ -186,7 +192,8 @@ export const DEFAULT_PATCH: Patch = {
     env: { ...DEFAULT_ENV },
     level: 0.8,
   },
-  glide: { time: 0.0, legato: false },
+  glide: { time: 0.0, mode: 'off' },
+  mono: { envelope_legato: false },
   lfo: { ...DEFAULT_LFO },
   mod_matrix: [],
   effects: {

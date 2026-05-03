@@ -2,9 +2,10 @@
 #include <messages.hpp>
 #include <stdint.h>
 
-#define MAX_PATCHES   128
-#define PATCH_MAGIC   0x42535900u
-#define PATCH_VERSION 3u
+#define MAX_PATCHES        128
+#define PATCH_MAGIC        0x42535900u
+#define PATCH_VERSION      4u
+#define PATCH_VERSION_V3   3u
 struct AppContext;
 struct PatchFileHeader {
     uint32_t magic;

@@ -36,6 +36,21 @@ static LfoWaveform lfo_waveform_from_str(const char* s) {
     return LFO_SIN;
 }
 
+static const char* glide_mode_name(GlideModeEnum mode) {
+    switch (mode) {
+        case GLIDE_LEGATO: return "legato";
+        case GLIDE_ALWAYS: return "always";
+        default:           return "off";
+    }
+}
+
+static GlideModeEnum glide_mode_from_str(const char* s) {
+    if (!s) return GLIDE_OFF;
+    if (strcmp(s, "legato") == 0) return GLIDE_LEGATO;
+    if (strcmp(s, "always") == 0) return GLIDE_ALWAYS;
+    return GLIDE_OFF;
+}
+
 static const char* mod_source_name(ModSource src) {
     switch (src) {
         case MOD_PITCH:      return "pitch";
@@ -190,8 +205,12 @@ char* patch_to_json(const Patch& p) {
 
     cJSON* glide = cJSON_CreateObject();
     cJSON_AddNumberToObject(glide, "time", (double)p.Glide_GlideTime / 1000.0);
-    cJSON_AddBoolToObject(glide, "legato", p.Glide_Legato ? 1 : 0);
+    cJSON_AddStringToObject(glide, "mode", glide_mode_name(p.Glide_Mode));
     cJSON_AddItemToObject(root, "glide", glide);
+
+    cJSON* mono = cJSON_CreateObject();
+    cJSON_AddBoolToObject(mono, "envelope_legato", p.Mono_EnvelopeLegato ? 1 : 0);
+    cJSON_AddItemToObject(root, "mono", mono);
 
     cJSON_AddItemToObject(root, "effects", make_effects(p.effects_config));
 
@@ -312,10 +331,36 @@ bool json_to_patch(const char* json, Patch& p) {
     }
 
     cJSON* glide = cJSON_GetObjectItemCaseSensitive(root, "glide");
+    bool has_legacy_glide_legato = false;
+    uint8_t legacy_glide_legato = 0;
     if (glide && cJSON_IsObject(glide)) {
         float time_s = (float)get_num(glide, "time", (double)p.Glide_GlideTime / 1000.0);
         p.Glide_GlideTime = clampf(time_s * 1000.0f, 0.0f, 2000.0f);
-        p.Glide_Legato = (uint8_t)get_bool_val(glide, "legato", p.Glide_Legato);
+
+        const char* mode = get_str(glide, "mode");
+        if (mode) {
+            p.Glide_Mode = glide_mode_from_str(mode);
+        } else {
+            cJSON* legacy_legato = cJSON_GetObjectItemCaseSensitive(glide, "legato");
+            if (legacy_legato && cJSON_IsBool(legacy_legato)) {
+                has_legacy_glide_legato = true;
+                legacy_glide_legato = cJSON_IsTrue(legacy_legato) ? 1 : 0;
+                p.Glide_Mode = legacy_glide_legato ? GLIDE_LEGATO : GLIDE_OFF;
+            }
+        }
+    }
+
+    cJSON* mono = cJSON_GetObjectItemCaseSensitive(root, "mono");
+    bool mono_overrode_legacy = false;
+    if (mono && cJSON_IsObject(mono)) {
+        cJSON* envelope_legato = cJSON_GetObjectItemCaseSensitive(mono, "envelope_legato");
+        if (envelope_legato && cJSON_IsBool(envelope_legato)) {
+            p.Mono_EnvelopeLegato = cJSON_IsTrue(envelope_legato) ? 1 : 0;
+            mono_overrode_legacy = true;
+        }
+    }
+    if (!mono_overrode_legacy && has_legacy_glide_legato) {
+        p.Mono_EnvelopeLegato = legacy_glide_legato;
     }
 
     // Effects

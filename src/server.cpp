@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cerrno>
+#include <chrono>
 #include <cJSON.h>
 #include <cstdio>
 #include <cstdlib>
@@ -32,6 +33,8 @@ constexpr const char* kSseContentType = "text/event-stream";
 constexpr size_t kSseBlockSize = 1024;
 constexpr size_t kMaxSsePendingBytes = 256 * 1024;
 constexpr long kPipePollTimeoutMs = 25;
+constexpr auto kSseHeartbeatInterval = std::chrono::seconds(15);
+constexpr const char* kSseKeepaliveFrame = ": keepalive\n\n";
 constexpr int kShutdownPumpIterations = 40;
 char kEmptyBody[] = "";
 
@@ -319,16 +322,23 @@ std::string format_sse_event(const char* event_name, const std::string& data) {
     return frame;
 }
 
-void broadcast_sse_event(const char* event_name, const std::string& data) {
+void broadcast_sse_frame(const std::string& frame) {
     if (s_sse_clients.empty()) {
         return;
     }
-    const std::string frame = format_sse_event(event_name, data);
     for (SseClient* client : s_sse_clients) {
         if (client != nullptr) {
             append_sse_frame(*client, frame);
         }
     }
+}
+
+void broadcast_sse_event(const char* event_name, const std::string& data) {
+    broadcast_sse_frame(format_sse_event(event_name, data));
+}
+
+void broadcast_sse_keepalive() {
+    broadcast_sse_frame(kSseKeepaliveFrame);
 }
 
 bool serialize_patch_json(const Patch& patch, std::string& out) {
@@ -406,7 +416,8 @@ bool apply_message_to_patch(Patch& patch, const SynthMessage& msg) {
         case message_id(Amp, Release): patch.Amp_Release = msg.value.value_float; return true;
 
         case message_id(Glide, GlideTime): patch.Glide_GlideTime = msg.value.value_float; return true;
-        case message_id(Glide, Legato): patch.Glide_Legato = msg.value.value_uint8_t; return true;
+        case message_id(Glide, Mode): patch.Glide_Mode = static_cast<GlideModeEnum>(msg.value.value_uint8_t); return true;
+        case message_id(Mono, EnvelopeLegato): patch.Mono_EnvelopeLegato = msg.value.value_uint8_t; return true;
 
         case message_id(Unison, UnisonDetune): patch.Unison_UnisonDetune = msg.value.value_float; return true;
         case message_id(Unison, UnisonSpread): patch.Unison_UnisonSpread = msg.value.value_float; return true;
@@ -1006,6 +1017,7 @@ void run_server(AppContext* ctx) {
     }
 
     std::fprintf(stdout, "REST server listening on port %u\n", static_cast<unsigned>(kServerPort));
+    auto next_sse_keepalive = std::chrono::steady_clock::now() + kSseHeartbeatInterval;
 
     while (!s_stop_requested.load()) {
         if (!pump_http_daemon_once(kPipePollTimeoutMs)) {
@@ -1013,11 +1025,28 @@ void run_server(AppContext* ctx) {
         }
 
         const bool drained_events = drain_pipe_events();
-
         if (drained_events && !s_sse_clients.empty() && MHD_YES != MHD_run(s_daemon)) {
             std::fprintf(stderr, "HTTP server SSE pump failed\n");
             break;
         }
+
+        const auto now = std::chrono::steady_clock::now();
+        if (s_sse_clients.empty()) {
+            next_sse_keepalive = now + kSseHeartbeatInterval;
+            continue;
+        }
+        if (now < next_sse_keepalive) {
+            continue;
+        }
+
+        // Suspended libmicrohttpd connections do not detect disconnects until resumed,
+        // so send a periodic comment frame to flush dead idle SSE clients.
+        broadcast_sse_keepalive();
+        if (MHD_YES != MHD_run(s_daemon)) {
+            std::fprintf(stderr, "HTTP server SSE keepalive pump failed\n");
+            break;
+        }
+        next_sse_keepalive = now + kSseHeartbeatInterval;
     }
 
     close_all_sse_clients();

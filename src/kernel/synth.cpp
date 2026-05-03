@@ -115,8 +115,8 @@ static void apply_patch_to_config(const Patch& p, PatchConfig& cfg) {
     cfg.amp_config.release = p.Amp_Release;
 
     cfg.glide_config.time_ms = p.Glide_GlideTime;
-    cfg.glide_config.legato  = (p.Glide_Legato != 0);
-
+    cfg.glide_config.mode    = p.Glide_Mode;
+    cfg.mono_envelope_legato = (p.Mono_EnvelopeLegato != 0);
     cfg.unison_detune_cents = p.Unison_UnisonDetune;
     cfg.unison_spread       = p.Unison_UnisonSpread;
 
@@ -127,79 +127,120 @@ static void apply_patch_to_config(const Patch& p, PatchConfig& cfg) {
 
 // ---- Voice helpers ----------------------------------------------------------
 
-float apply_velocity_curve(uint8_t vel) {
-    return static_cast<float>(vel) * (1.0f / 127.0f);
+void retrigger_lfo_if_needed(uint8_t channel) {
+    if (synth.patchConfig.lfo_config.retrigger) {
+        lfo_retrigger(&synth.state.lfo_state[channel]);
+    }
 }
 
-void start_voice(uint8_t channel, const NoteOnOffEvent event) {
-    start_oscillators(event.note, apply_velocity_curve(event.vel), channel,
-        &synth.patchConfig.oscillatorArrayConfig,
-        synth.voiceConfig.oscillatorVoiceConfig,
-        &synth.state.oscillatorArrayState,
-        synth.patchConfig.unison_detune_cents
-    );
-    begin_attack(&synth.patchConfig.amp_config,
-        synth.voiceConfig.amp_envelopes + channel,
-        synth.state.amp_env_state + channel
-    );
-    begin_attack(&synth.patchConfig.filter_config.env_config,
-        synth.voiceConfig.filter_envelopes + channel,
-        synth.state.filter_env_state + channel
-    );
-    glide_snap(&synth.state.glide_state[channel], (float)event.note);
-    synth.voiceConfig.notes[channel] = {event.note, event.vel};
 
-    if (synth.patchConfig.lfo_config.retrigger)
-        lfo_retrigger(&synth.state.lfo_state[channel]);
+void retarget_voice_pitch(uint8_t channel, MonoPitchAction action, uint8_t note) {
+    const float pitch = (float)note;
+    switch (action) {
+        case MonoPitchAction::Snap:
+            glide_snap(&synth.state.glide_state[channel], pitch);
+            update_voice_pitch(pitch + synth.state.pitch_bend_offset, channel,
+                &synth.patchConfig.oscillatorArrayConfig,
+                synth.voiceConfig.oscillatorVoiceConfig,
+                synth.patchConfig.unison_detune_cents);
+            return;
+        case MonoPitchAction::Glide:
+            begin_glide(&synth.patchConfig.glide_config, &synth.state.glide_state[channel], pitch);
+            return;
+        case MonoPitchAction::None:
+        default:
+            return;
+    }
 }
-void retrigger_voice(uint8_t channel, const NoteOnOffEvent event) {
-    start_oscillators(event.note, apply_velocity_curve(event.vel), channel,
-       &synth.patchConfig.oscillatorArrayConfig,
-       synth.voiceConfig.oscillatorVoiceConfig,
-       &synth.state.oscillatorArrayState,
-       synth.patchConfig.unison_detune_cents
-   );
-    begin_retrigger(synth.state.amp_env_state + channel);
-    begin_retrigger(synth.state.filter_env_state + channel);
-    glide_snap(&synth.state.glide_state[channel], (float)event.note);
-    synth.voiceConfig.notes[channel] = {event.note, event.vel};
 
-    if (synth.patchConfig.lfo_config.retrigger)
-        lfo_retrigger(&synth.state.lfo_state[channel]);
+void apply_envelope_action(uint8_t channel, MonoEnvelopeAction action) {
+    switch (action) {
+        case MonoEnvelopeAction::Start:
+            begin_attack(&synth.patchConfig.amp_config,
+                synth.voiceConfig.amp_envelopes + channel,
+                synth.state.amp_env_state + channel);
+            begin_attack(&synth.patchConfig.filter_config.env_config,
+                synth.voiceConfig.filter_envelopes + channel,
+                synth.state.filter_env_state + channel);
+            retrigger_lfo_if_needed(channel);
+            return;
+        case MonoEnvelopeAction::Retrigger:
+            begin_retrigger(synth.state.amp_env_state + channel);
+            begin_retrigger(synth.state.filter_env_state + channel);
+            retrigger_lfo_if_needed(channel);
+            return;
+        case MonoEnvelopeAction::Release:
+            begin_release(synth.state.amp_env_state + channel);
+            begin_release(synth.state.filter_env_state + channel);
+            return;
+        case MonoEnvelopeAction::Hold:
+        case MonoEnvelopeAction::None:
+        default:
+            return;
+    }
+}
+
+void apply_mono_transition(uint8_t channel, const NoteData* note, const MonoTransitionPlan& plan) {
+    if (note) {
+        synth.state.mono_phase[channel] = MonoVoicePhase::Active;
+        synth.voiceConfig.notes[channel] = *note;
+        retarget_voice_pitch(channel, plan.pitch_action, note->midi_note);
+    } else if (plan.envelope_action == MonoEnvelopeAction::Release) {
+        synth.state.mono_phase[channel] = MonoVoicePhase::Release;
+    }
+    apply_envelope_action(channel, plan.envelope_action);
 }
 
 void handle_note_event(uint8_t channel, NoteOnOffEvent event) {
     if (channel >= MAX_VOICES) return;
 
+    MonophonicNoteState& note_state = synth.state.note_state[channel];
+    const MonoVoicePhase phase_before = synth.state.mono_phase[channel];
+
     if (event.vel == 0) {
-        if (synth.state.amp_env_state[channel].phase == ADSR_STATE_SILENT) return;
-        // Latest note owns the voice; ignore stale note-offs from earlier overlaps.
-        if (event.note != synth.voiceConfig.notes[channel].midi_note) return;
-        begin_release(synth.state.amp_env_state + channel);
-        begin_release(synth.state.filter_env_state + channel);
+        if (!release_held_note(note_state, event.note)) return;
+        if (note_state.held_total == 0) {
+            if (phase_before == MonoVoicePhase::Silent) return;
+            apply_mono_transition(
+                channel,
+                nullptr,
+                plan_mono_transition(
+                    synth.patchConfig.glide_config.mode,
+                    synth.patchConfig.mono_envelope_legato,
+                    MonoTransitionKind::FinalRelease));
+            return;
+        }
+
+        const NoteData next_note = current_held_note(note_state);
+        if (next_note.midi_note == synth.voiceConfig.notes[channel].midi_note) return;
+
+        apply_mono_transition(
+            channel,
+            &next_note,
+            plan_mono_transition(
+                synth.patchConfig.glide_config.mode,
+                synth.patchConfig.mono_envelope_legato,
+                MonoTransitionKind::FallbackTransition));
         return;
     }
 
-    if (synth.state.amp_env_state[channel].phase == ADSR_STATE_SILENT) {
-        start_voice(channel, event);
-        return;
-    }
-    if (!synth.patchConfig.glide_config.legato) {
-        retrigger_voice(channel, event);
-    }
-    if (synth.patchConfig.glide_config.time_ms > 0) {
-        begin_glide(&synth.patchConfig.glide_config,
-                    &synth.state.glide_state[channel],
-                    (float)event.note);
-    } else if (synth.patchConfig.glide_config.legato) {
-        glide_snap(&synth.state.glide_state[channel], (float)event.note);
-        update_voice_pitch((float)event.note + synth.state.pitch_bend_offset, channel,
-            &synth.patchConfig.oscillatorArrayConfig,
-            synth.voiceConfig.oscillatorVoiceConfig,
-            synth.patchConfig.unison_detune_cents);
-    }
-    synth.voiceConfig.notes[channel] = {event.note, event.vel};
+    const bool had_held_notes = note_state.held_total != 0;
+    hold_note(note_state, event);
 
+    const NoteData next_note{event.note, event.vel};
+    const MonoTransitionKind kind = had_held_notes
+        ? MonoTransitionKind::HeldNoteTransition
+        : (phase_before == MonoVoicePhase::Silent
+            ? MonoTransitionKind::SilentStart
+            : MonoTransitionKind::PhraseRestart);
+
+    apply_mono_transition(
+        channel,
+        &next_note,
+        plan_mono_transition(
+            synth.patchConfig.glide_config.mode,
+            synth.patchConfig.mono_envelope_legato,
+            kind));
 }
 
 static void repitch_all_voices() {
@@ -249,8 +290,9 @@ static void handle_Amp_Decay(float v)   { synth.patchConfig.amp_config.decay   =
 static void handle_Amp_Sustain(float v) { synth.patchConfig.amp_config.sustain = v; }
 static void handle_Amp_Release(float v) { synth.patchConfig.amp_config.release = v; }
 
-static void handle_Glide_GlideTime(float v)   { synth.patchConfig.glide_config.time_ms = v; }
-static void handle_Glide_Legato(uint8_t v)    { synth.patchConfig.glide_config.legato  = (v != 0); }
+static void handle_Glide_GlideTime(float v) { synth.patchConfig.glide_config.time_ms = v; }
+static void handle_Glide_Mode(uint8_t v)    { synth.patchConfig.glide_config.mode = static_cast<GlideModeEnum>(v); }
+static void handle_Mono_EnvelopeLegato(uint8_t v) { synth.patchConfig.mono_envelope_legato = (v != 0); }
 
 static void handle_Unison_UnisonDetune(float v) { synth.patchConfig.unison_detune_cents = v; repitch_all_voices(); }
 static void handle_Unison_UnisonSpread(float v) { synth.patchConfig.unison_spread = v; }
@@ -384,15 +426,20 @@ void handle_event(const SynthMessage& msg) {
             break;
         }
 
-        // ---- Glide ---------------------------------------------------------
+        // ---- Glide / mono --------------------------------------------------
         case ID_OF(Glide, GlideTime): {
             float v = msg.value.value_float;
             if (v >= 0.0f && v <= 2000.0f) handle_Glide_GlideTime(v);
             break;
         }
-        case ID_OF(Glide, Legato): {
+        case ID_OF(Glide, Mode): {
             uint8_t v = msg.value.value_uint8_t;
-            if (v <= 1) handle_Glide_Legato(v);
+            if (v <= (uint8_t)GLIDE_ALWAYS) handle_Glide_Mode(v);
+            break;
+        }
+        case ID_OF(Mono, EnvelopeLegato): {
+            uint8_t v = msg.value.value_uint8_t;
+            if (v <= 1) handle_Mono_EnvelopeLegato(v);
             break;
         }
 
@@ -587,6 +634,8 @@ void render_into(float* buffer, usize samples, usize channels) {
                     synth.state.filter_env_state[v].phase = ADSR_STATE_SILENT;
                     synth.state.filter_state[v][0] = {};
                     synth.state.filter_state[v][1] = {};
+                    synth.state.note_state[v] = {};
+                    synth.state.mono_phase[v] = MonoVoicePhase::Silent;
                 }
                 synth.effects_state = {};
                 synth.fade_state = Synth::FadeState::FadingIn;
@@ -607,6 +656,9 @@ void render_into(float* buffer, usize samples, usize channels) {
 
     for (usize v = 0; v < MAX_VOICES; v++) {
         if (synth.state.amp_env_state[v].phase == ADSR_STATE_SILENT) {
+            if (synth.state.note_state[v].held_total == 0) {
+                synth.state.mono_phase[v] = MonoVoicePhase::Silent;
+            }
             for (usize i = 0; i < samples; i++) {
                 voice_L[v].samples[i] = 0.0f;
                 voice_R[v].samples[i] = 0.0f;
@@ -654,7 +706,7 @@ void render_into(float* buffer, usize samples, usize channels) {
         // --- Glide + pitch modulation ---
         GlideState* gs = &synth.state.glide_state[v];
         bool was_gliding = glide_active(gs);
-        float base_note  = was_gliding ? tick_glide(gs) : gs->current_note;
+        float base_note  = was_gliding ? tick_glide(gs, samples) : gs->current_note;
 
         if (was_gliding || mod_accum[MOD_OSC_PITCH] != 0.0f || mod_accum[MOD_UNISON_DETUNE] != 0.0f) {
             float eff_detune = clampf(
