@@ -3,6 +3,10 @@ export type WaveForm = 'saw' | 'square' | 'sine'
 export const MIN_LEVEL_DB = -60
 export const MAX_LEVEL_DB = 6
 export const MAX_LEVEL_GAIN = Math.pow(10, MAX_LEVEL_DB / 20)
+export const MIN_ENV_TIME_S = 0.05
+export const MIN_COMPRESSOR_TIME_S = 0.05
+export const MAX_COMPRESSOR_TIME_S = 2.0
+export const MAX_COMPRESSOR_PRE_GAIN_DB = 24
 
 export interface OscParams {
   waveform: WaveForm
@@ -76,6 +80,7 @@ export interface CompressorParams {
   ratio: number      // 1–20
   attack: number     // seconds
   release: number    // seconds
+  preGainDb: number  // dB, 0–24
 }
 
 export interface DelayParams {
@@ -112,6 +117,10 @@ export type ModTarget =
   | 'filter_cutoff' | 'filter_resonance'
   | 'osc_pitch' | 'osc_gain' | 'amp_level' | 'unison_detune'
   | 'env_attack' | 'env_decay' | 'env_sustain' | 'env_release'
+  | 'osc1_pitch' | 'osc2_pitch' | 'osc3_pitch'
+  | 'osc1_gain' | 'osc2_gain' | 'osc3_gain'
+  | 'filter_env_attack' | 'filter_env_decay' | 'filter_env_sustain' | 'filter_env_release'
+  | 'amp_env_attack' | 'amp_env_decay' | 'amp_env_sustain' | 'amp_env_release'
 
 export interface ModSlot {
   source: ModSource
@@ -152,7 +161,7 @@ export interface MidiPort {
 }
 
 export const DEFAULT_ENV: EnvParams = {
-  attack: 0.01,
+  attack: MIN_ENV_TIME_S,
   decay: 0.2,
   sustain: 0.7,
   release: 0.3,
@@ -200,7 +209,7 @@ export const DEFAULT_PATCH: Patch = {
     distortion: { enabled: false, drive: 0.5, level: 0.8 },
     chorus:     { enabled: false, rate: 1.0, depth: 0.5, mix: 0.3 },
     phaser:     { enabled: false, rate: 0.5, depth: 0.5, feedback: 0.5, mix: 0.3 },
-    compressor: { enabled: false, threshold: -12, ratio: 4, attack: 0.01, release: 0.1 },
+    compressor: { enabled: false, threshold: -12, ratio: 4, attack: MIN_COMPRESSOR_TIME_S, release: 0.1, preGainDb: 0 },
     delay:      { enabled: false, time: 0.375, feedback: 0.4, mix: 0.3 },
   },
 }

@@ -73,6 +73,7 @@ enum ParameterType : uint8_t {
     Feedback,       // Phaser, Delay: float 0-1
     Threshold,      // Compressor: float dBFS
     Ratio,          // Compressor: float
+    PreGainDb,      // Compressor: float dB input drive
     Time,           // Delay: float s
     // Lfo-specific
     Sync,           // Lfo: uint8_t 0/1
@@ -116,6 +117,13 @@ struct SynthMessage {
 
 enum LfoWaveform : uint8_t { LFO_SIN, LFO_TRI, LFO_SAW, LFO_SQR };
 
+constexpr float kEnvelopeMinMs = 50.0f;
+constexpr float kEnvelopeMaxMs = 2000.0f;
+constexpr float kCompressorMinTimeSeconds = 0.05f;
+constexpr float kCompressorMaxTimeSeconds = 2.0f;
+constexpr float kCompressorPreGainMinDb = 0.0f;
+constexpr float kCompressorPreGainMaxDb = 24.0f;
+
 struct LfoConfig {
     LfoWaveform waveform  = LFO_SIN;
     float       rate_hz   = 1.0f;
@@ -130,6 +138,10 @@ enum ModTarget : uint8_t {
     MOD_FILTER_CUTOFF, MOD_FILTER_RESONANCE,
     MOD_OSC_PITCH, MOD_OSC_GAIN, MOD_AMP_LEVEL, MOD_UNISON_DETUNE,
     MOD_ENV_ATTACK, MOD_ENV_DECAY, MOD_ENV_SUSTAIN, MOD_ENV_RELEASE,
+    MOD_OSC1_PITCH, MOD_OSC2_PITCH, MOD_OSC3_PITCH,
+    MOD_OSC1_GAIN, MOD_OSC2_GAIN, MOD_OSC3_GAIN,
+    MOD_FILTER_ENV_ATTACK, MOD_FILTER_ENV_DECAY, MOD_FILTER_ENV_SUSTAIN, MOD_FILTER_ENV_RELEASE,
+    MOD_AMP_ENV_ATTACK, MOD_AMP_ENV_DECAY, MOD_AMP_ENV_SUSTAIN, MOD_AMP_ENV_RELEASE,
     N_MOD_TARGETS
 };
 
@@ -165,11 +177,12 @@ struct PhaserConfig {
 };
 
 struct CompressorConfig {
-    bool  enabled   = false;
-    float threshold = -12.0f;
-    float ratio     = 4.0f;
-    float attack    = 0.01f;
-    float release   = 0.1f;
+    bool  enabled     = false;
+    float threshold   = -12.0f;
+    float ratio       = 4.0f;
+    float attack      = kCompressorMinTimeSeconds;
+    float release     = 0.1f;
+    float pre_gain_db = 0.0f;
 };
 
 struct FxDelayConfig {
@@ -189,7 +202,7 @@ struct EffectsConfig {
 
 // ---- Patch ------------------------------------------------------------------
 // Field order preserves the original PARAMETERS macro expansion order exactly
-// for binary patch file compatibility (PATCH_VERSION 4).
+// for binary patch file compatibility (PATCH_VERSION 5).
 struct Patch {
     // Oscillators
     WaveformEnum   Osc1_Waveform       = SAW;
@@ -209,13 +222,13 @@ struct Patch {
     float          Filter_Resonance    = 0.3f;
     float          Amp_Gain            = 0.8f;
     float          Filter_Cutoff       = 2000.0f;
-    float          Filter_Attack       = 10.0f;
+    float          Filter_Attack       = kEnvelopeMinMs;
     float          Filter_Decay        = 200.0f;
     float          Filter_Sustain      = 0.7f;
     float          Filter_Release      = 300.0f;
     float          Filter_Emphasis     = 0.5f;
     // Amp
-    float          Amp_Attack          = 10.0f;
+    float          Amp_Attack          = kEnvelopeMinMs;
     float          Amp_Decay           = 200.0f;
     float          Amp_Sustain         = 0.7f;
     float          Amp_Release         = 300.0f;

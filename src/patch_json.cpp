@@ -70,32 +70,60 @@ static ModSource mod_source_from_str(const char* s) {
 
 static const char* mod_target_name(ModTarget t) {
     switch (t) {
-        case MOD_FILTER_CUTOFF:    return "filter_cutoff";
-        case MOD_FILTER_RESONANCE: return "filter_resonance";
-        case MOD_OSC_PITCH:        return "osc_pitch";
-        case MOD_OSC_GAIN:         return "osc_gain";
-        case MOD_AMP_LEVEL:        return "amp_level";
-        case MOD_UNISON_DETUNE:    return "unison_detune";
-        case MOD_ENV_ATTACK:       return "env_attack";
-        case MOD_ENV_DECAY:        return "env_decay";
-        case MOD_ENV_SUSTAIN:      return "env_sustain";
-        case MOD_ENV_RELEASE:      return "env_release";
-        default:                   return "filter_cutoff";
+        case MOD_FILTER_CUTOFF:      return "filter_cutoff";
+        case MOD_FILTER_RESONANCE:   return "filter_resonance";
+        case MOD_OSC_PITCH:          return "osc_pitch";
+        case MOD_OSC_GAIN:           return "osc_gain";
+        case MOD_AMP_LEVEL:          return "amp_level";
+        case MOD_UNISON_DETUNE:      return "unison_detune";
+        case MOD_ENV_ATTACK:         return "env_attack";
+        case MOD_ENV_DECAY:          return "env_decay";
+        case MOD_ENV_SUSTAIN:        return "env_sustain";
+        case MOD_ENV_RELEASE:        return "env_release";
+        case MOD_OSC1_PITCH:         return "osc1_pitch";
+        case MOD_OSC2_PITCH:         return "osc2_pitch";
+        case MOD_OSC3_PITCH:         return "osc3_pitch";
+        case MOD_OSC1_GAIN:          return "osc1_gain";
+        case MOD_OSC2_GAIN:          return "osc2_gain";
+        case MOD_OSC3_GAIN:          return "osc3_gain";
+        case MOD_FILTER_ENV_ATTACK:  return "filter_env_attack";
+        case MOD_FILTER_ENV_DECAY:   return "filter_env_decay";
+        case MOD_FILTER_ENV_SUSTAIN: return "filter_env_sustain";
+        case MOD_FILTER_ENV_RELEASE: return "filter_env_release";
+        case MOD_AMP_ENV_ATTACK:     return "amp_env_attack";
+        case MOD_AMP_ENV_DECAY:      return "amp_env_decay";
+        case MOD_AMP_ENV_SUSTAIN:    return "amp_env_sustain";
+        case MOD_AMP_ENV_RELEASE:    return "amp_env_release";
+        default:                     return "filter_cutoff";
     }
 }
 
 static ModTarget mod_target_from_str(const char* s) {
-    if (!s)                                   return MOD_FILTER_CUTOFF;
-    if (strcmp(s, "filter_cutoff") == 0)      return MOD_FILTER_CUTOFF;
-    if (strcmp(s, "filter_resonance") == 0)   return MOD_FILTER_RESONANCE;
-    if (strcmp(s, "osc_pitch") == 0)          return MOD_OSC_PITCH;
-    if (strcmp(s, "osc_gain") == 0)           return MOD_OSC_GAIN;
-    if (strcmp(s, "amp_level") == 0)          return MOD_AMP_LEVEL;
-    if (strcmp(s, "unison_detune") == 0)      return MOD_UNISON_DETUNE;
-    if (strcmp(s, "env_attack") == 0)         return MOD_ENV_ATTACK;
-    if (strcmp(s, "env_decay") == 0)          return MOD_ENV_DECAY;
-    if (strcmp(s, "env_sustain") == 0)        return MOD_ENV_SUSTAIN;
-    if (strcmp(s, "env_release") == 0)        return MOD_ENV_RELEASE;
+    if (!s)                                         return MOD_FILTER_CUTOFF;
+    if (strcmp(s, "filter_cutoff") == 0)           return MOD_FILTER_CUTOFF;
+    if (strcmp(s, "filter_resonance") == 0)        return MOD_FILTER_RESONANCE;
+    if (strcmp(s, "osc_pitch") == 0)               return MOD_OSC_PITCH;
+    if (strcmp(s, "osc_gain") == 0)                return MOD_OSC_GAIN;
+    if (strcmp(s, "amp_level") == 0)               return MOD_AMP_LEVEL;
+    if (strcmp(s, "unison_detune") == 0)           return MOD_UNISON_DETUNE;
+    if (strcmp(s, "env_attack") == 0)              return MOD_ENV_ATTACK;
+    if (strcmp(s, "env_decay") == 0)               return MOD_ENV_DECAY;
+    if (strcmp(s, "env_sustain") == 0)             return MOD_ENV_SUSTAIN;
+    if (strcmp(s, "env_release") == 0)             return MOD_ENV_RELEASE;
+    if (strcmp(s, "osc1_pitch") == 0)              return MOD_OSC1_PITCH;
+    if (strcmp(s, "osc2_pitch") == 0)              return MOD_OSC2_PITCH;
+    if (strcmp(s, "osc3_pitch") == 0)              return MOD_OSC3_PITCH;
+    if (strcmp(s, "osc1_gain") == 0)               return MOD_OSC1_GAIN;
+    if (strcmp(s, "osc2_gain") == 0)               return MOD_OSC2_GAIN;
+    if (strcmp(s, "osc3_gain") == 0)               return MOD_OSC3_GAIN;
+    if (strcmp(s, "filter_env_attack") == 0)       return MOD_FILTER_ENV_ATTACK;
+    if (strcmp(s, "filter_env_decay") == 0)        return MOD_FILTER_ENV_DECAY;
+    if (strcmp(s, "filter_env_sustain") == 0)      return MOD_FILTER_ENV_SUSTAIN;
+    if (strcmp(s, "filter_env_release") == 0)      return MOD_FILTER_ENV_RELEASE;
+    if (strcmp(s, "amp_env_attack") == 0)          return MOD_AMP_ENV_ATTACK;
+    if (strcmp(s, "amp_env_decay") == 0)           return MOD_AMP_ENV_DECAY;
+    if (strcmp(s, "amp_env_sustain") == 0)         return MOD_AMP_ENV_SUSTAIN;
+    if (strcmp(s, "amp_env_release") == 0)         return MOD_AMP_ENV_RELEASE;
     return MOD_FILTER_CUTOFF;
 }
 
@@ -158,6 +186,7 @@ static cJSON* make_effects(const EffectsConfig& e) {
     cJSON_AddNumberToObject(comp, "ratio",      (double)e.compressor.ratio);
     cJSON_AddNumberToObject(comp, "attack",     (double)e.compressor.attack);
     cJSON_AddNumberToObject(comp, "release",    (double)e.compressor.release);
+    cJSON_AddNumberToObject(comp, "preGainDb",  (double)e.compressor.pre_gain_db);
     cJSON_AddItemToObject(fx, "compressor", comp);
 
     cJSON* delay = cJSON_CreateObject();
@@ -278,10 +307,10 @@ static void parse_osc(cJSON* obj, WaveformEnum& waveform, float& level,
 static void parse_env(cJSON* obj, float& attack_ms, float& decay_ms,
                       float& sustain, float& release_ms) {
     if (!obj || !cJSON_IsObject(obj)) return;
-    attack_ms  = clampf((float)(get_num(obj, "attack",  attack_ms  / 1000.0) * 1000.0), 1.0f, 2000.0f);
-    decay_ms   = clampf((float)(get_num(obj, "decay",   decay_ms   / 1000.0) * 1000.0), 1.0f, 2000.0f);
-    sustain    = clampf((float)get_num(obj, "sustain",  sustain),                        0.0f, 1.0f);
-    release_ms = clampf((float)(get_num(obj, "release", release_ms / 1000.0) * 1000.0), 1.0f, 2000.0f);
+    attack_ms  = clampf((float)(get_num(obj, "attack",  attack_ms  / 1000.0) * 1000.0), kEnvelopeMinMs, kEnvelopeMaxMs);
+    decay_ms   = clampf((float)(get_num(obj, "decay",   decay_ms   / 1000.0) * 1000.0), kEnvelopeMinMs, kEnvelopeMaxMs);
+    sustain    = clampf((float)get_num(obj, "sustain",  sustain),                               0.0f, 1.0f);
+    release_ms = clampf((float)(get_num(obj, "release", release_ms / 1000.0) * 1000.0), kEnvelopeMinMs, kEnvelopeMaxMs);
 }
 
 bool json_to_patch(const char* json, Patch& p) {
@@ -389,11 +418,12 @@ bool json_to_patch(const char* json, Patch& p) {
         }
         cJSON* co = cJSON_GetObjectItemCaseSensitive(fx, "compressor");
         if (co && cJSON_IsObject(co)) {
-            p.effects_config.compressor.enabled   = get_bool_val(co, "enabled", 0) != 0;
-            p.effects_config.compressor.threshold = clampf((float)get_num(co, "threshold", p.effects_config.compressor.threshold), -60.0f, 0.0f);
-            p.effects_config.compressor.ratio     = clampf((float)get_num(co, "ratio",     p.effects_config.compressor.ratio),       1.0f, 20.0f);
-            p.effects_config.compressor.attack    = clampf((float)get_num(co, "attack",    p.effects_config.compressor.attack),    0.001f,  1.0f);
-            p.effects_config.compressor.release   = clampf((float)get_num(co, "release",   p.effects_config.compressor.release),   0.01f,   2.0f);
+            p.effects_config.compressor.enabled     = get_bool_val(co, "enabled", 0) != 0;
+            p.effects_config.compressor.threshold   = clampf((float)get_num(co, "threshold", p.effects_config.compressor.threshold), -60.0f, 0.0f);
+            p.effects_config.compressor.ratio       = clampf((float)get_num(co, "ratio",     p.effects_config.compressor.ratio),       1.0f, 20.0f);
+            p.effects_config.compressor.attack      = clampf((float)get_num(co, "attack",    p.effects_config.compressor.attack),  kCompressorMinTimeSeconds, kCompressorMaxTimeSeconds);
+            p.effects_config.compressor.release     = clampf((float)get_num(co, "release",   p.effects_config.compressor.release), kCompressorMinTimeSeconds, kCompressorMaxTimeSeconds);
+            p.effects_config.compressor.pre_gain_db = clampf((float)get_num(co, "preGainDb", p.effects_config.compressor.pre_gain_db), kCompressorPreGainMinDb, kCompressorPreGainMaxDb);
         }
         cJSON* dl = cJSON_GetObjectItemCaseSensitive(fx, "delay");
         if (dl && cJSON_IsObject(dl)) {

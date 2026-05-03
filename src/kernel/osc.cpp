@@ -59,14 +59,16 @@ void update_voice_pitch(
     usize channel,
     const OscillatorArrayConfig* array_config,
     OscillatorVoiceConfig* voice_config,
-    float detune_cents
-) {
-    float base_freq = 440.0f * powf_neon(2.0f, (note - 69.0f) / 12.0f);
+    float detune_cents,
+    const float* osc_note_offsets) {
     for (usize u = 0; u < N_UNISON; u++) {
         float spread = (N_UNISON > 1) ? ((float)u / (float)(N_UNISON - 1) - 0.5f) : 0.0f;
         float detune_st = spread * detune_cents / 100.0f;
         usize voice = channel * N_UNISON + u;
         for (usize osc = 0; osc < N_OSCS; osc++) {
+            float note_offset = osc_note_offsets ? osc_note_offsets[osc] : 0.0f;
+            float base_note = note + note_offset;
+            float base_freq = 440.0f * powf_neon(2.0f, (base_note - 69.0f) / 12.0f);
             float tune = (float)array_config->coarse[osc] + array_config->fine[osc] + detune_st;
             float freq = base_freq * powf_neon(2.0f, tune / 12.0f);
             set_frequency(voice_config + voice * N_OSCS + osc, freq);

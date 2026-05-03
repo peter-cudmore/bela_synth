@@ -120,10 +120,13 @@ static void process_compressor(const CompressorConfig* cfg, CompressorState* st,
     float atk_coef = 1.0f - expf_neon(-1.0f / (cfg->attack  * sample_rate));
     float rel_coef = 1.0f - expf_neon(-1.0f / (cfg->release * sample_rate));
     float thr_lin  = powf_neon(10.0f, cfg->threshold / 20.0f);
+    float pregain  = powf_neon(10.0f, cfg->pre_gain_db / 20.0f);
     float slope    = 1.0f - 1.0f / cfg->ratio;
 
     for (usize i = 0; i < frames; i++) {
-        float peak = fabsf_neon(L[i]) > fabsf_neon(R[i]) ? fabsf_neon(L[i]) : fabsf_neon(R[i]);
+        float driven_L = L[i] * pregain;
+        float driven_R = R[i] * pregain;
+        float peak = fabsf_neon(driven_L) > fabsf_neon(driven_R) ? fabsf_neon(driven_L) : fabsf_neon(driven_R);
         float coef = (peak > st->env) ? atk_coef : rel_coef;
         st->env += coef * (peak - st->env);
 
@@ -132,8 +135,8 @@ static void process_compressor(const CompressorConfig* cfg, CompressorState* st,
             float over_db = 20.0f * log10f_neon(st->env / thr_lin);
             gain = powf_neon(10.0f, -slope * over_db / 20.0f);
         }
-        L[i] *= gain;
-        R[i] *= gain;
+        L[i] = driven_L * gain;
+        R[i] = driven_R * gain;
     }
 }
 

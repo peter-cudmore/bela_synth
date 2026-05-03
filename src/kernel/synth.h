@@ -96,6 +96,10 @@ struct VoiceState {
     float pitch_bend_offset = 0.0f;  // semitones, applied to all active voices
 };
 
+float apply_filter_keytrack(float cutoff_hz, float note_offset_semitones, float amount);
+ADSRConfig build_filter_env_mod_config(const ADSRConfig& base, const float mod_accum[N_MOD_TARGETS]);
+ADSRConfig build_amp_env_mod_config(const ADSRConfig& base, const float mod_accum[N_MOD_TARGETS]);
+
 inline void hold_note(MonophonicNoteState& note_state, const NoteOnOffEvent& event) {
     if (note_state.held_counts[event.note] < UINT8_MAX) {
         note_state.held_counts[event.note]++;

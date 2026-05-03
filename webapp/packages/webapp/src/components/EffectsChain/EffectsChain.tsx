@@ -1,4 +1,4 @@
-import { MAX_LEVEL_GAIN, type Patch } from '@bela/types'
+import { MAX_COMPRESSOR_PRE_GAIN_DB, MAX_COMPRESSOR_TIME_S, MAX_LEVEL_GAIN, MIN_COMPRESSOR_TIME_S, type Patch } from '@bela/types'
 import Panel from '../controls/Panel.tsx'
 import Knob from '../controls/Knob.tsx'
 import Toggle from '../controls/Toggle.tsx'
@@ -58,10 +58,11 @@ export default function EffectsChain() {
 
         <EffectBlock title="Comp / Lim" enabled={effects.compressor.enabled}
           onToggle={(v) => fx({ compressor: { ...effects.compressor, enabled: v } })}>
-          <Knob value={effects.compressor.threshold} min={-60} max={0}   label="Thr"   onChange={(v) => fx({ compressor: { ...effects.compressor, threshold: v } })} decimals={1} unit="dB" />
-          <Knob value={effects.compressor.ratio}     min={1}   max={20}  label="Ratio" onChange={(v) => fx({ compressor: { ...effects.compressor, ratio:     v } })} decimals={1} />
-          <Knob value={effects.compressor.attack}    min={0.001} max={1} label="Atk"   onChange={(v) => fx({ compressor: { ...effects.compressor, attack:    v } })} scale="log" decimals={3} unit="s" />
-          <Knob value={effects.compressor.release}   min={0.01}  max={2} label="Rel"   onChange={(v) => fx({ compressor: { ...effects.compressor, release:   v } })} scale="log" decimals={2} unit="s" />
+          <Knob value={effects.compressor.threshold} min={-60} max={0} label="Thr" onChange={(v) => fx({ compressor: { ...effects.compressor, threshold: v } })} decimals={1} unit="dB" />
+          <Knob value={effects.compressor.ratio} min={1} max={20} label="Ratio" onChange={(v) => fx({ compressor: { ...effects.compressor, ratio: v } })} decimals={1} />
+          <Knob value={effects.compressor.attack} min={MIN_COMPRESSOR_TIME_S} max={MAX_COMPRESSOR_TIME_S} label="Atk" onChange={(v) => fx({ compressor: { ...effects.compressor, attack: v } })} scale="log" decimals={3} unit="s" />
+          <Knob value={effects.compressor.release} min={MIN_COMPRESSOR_TIME_S} max={MAX_COMPRESSOR_TIME_S} label="Rel" onChange={(v) => fx({ compressor: { ...effects.compressor, release: v } })} scale="log" decimals={2} unit="s" />
+          <Knob value={effects.compressor.preGainDb} min={0} max={MAX_COMPRESSOR_PRE_GAIN_DB} label="Pre" onChange={(v) => fx({ compressor: { ...effects.compressor, preGainDb: v } })} decimals={1} unit="dB" />
         </EffectBlock>
 
         <EffectBlock title="Delay" enabled={effects.delay.enabled}

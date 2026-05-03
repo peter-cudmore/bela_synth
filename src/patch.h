@@ -4,7 +4,8 @@
 
 #define MAX_PATCHES        128
 #define PATCH_MAGIC        0x42535900u
-#define PATCH_VERSION      4u
+#define PATCH_VERSION      5u
+#define PATCH_VERSION_V4   4u
 #define PATCH_VERSION_V3   3u
 struct AppContext;
 struct PatchFileHeader {

@@ -65,3 +65,46 @@ target_include_directories(mono_glide_test
 )
 
 add_test(NAME mono_glide_test COMMAND mono_glide_test)
+
+
+add_executable(patch_json_test
+        tests/patch_json_test.cpp
+        src/patch_json.cpp
+        external/cjson/cJSON.c
+        )
+
+target_include_directories(patch_json_test
+        PUBLIC
+        include
+        src
+        src/kernel
+        external/cjson
+        x86_mock
+        reference/Bela
+        )
+
+add_test(NAME patch_json_test COMMAND patch_json_test)
+
+add_executable(mod_matrix_test
+        tests/mod_matrix_test.cpp
+        src/kernel/synth.cpp
+        src/kernel/osc.cpp
+        src/kernel/adsr.cpp
+        src/kernel/glide.cpp
+        src/kernel/lfo.cpp
+        src/kernel/svf.cpp
+        src/kernel/fx.cpp
+        )
+
+target_include_directories(mod_matrix_test
+        PUBLIC
+        include
+        src
+        src/kernel
+        x86_mock
+        reference/Bela
+        )
+
+target_compile_definitions(mod_matrix_test PRIVATE _USE_MATH_DEFINES)
+
+add_test(NAME mod_matrix_test COMMAND mod_matrix_test)

@@ -1,0 +1,60 @@
+// SPDX-License-Identifier: GPL-2.0-only
+/*
+ * BeagleBone Black overlay for the current ST7796S + FT6336U wiring attempt.
+ *
+ * Requested pin mapping:
+ *   P8.13  -> LCD_BL
+ *   P8.17  -> LCD_CS
+ *   P8.19  -> LCD_DC
+ *   P8.14  -> SPI_MISO
+ *   P8.35  -> SPI_MOSI
+ *   P8.31  -> SD_CS
+ *   P8.37  -> LCD_RST
+ *   P8.36  -> SPI_SCL
+ *   P9.17  -> TP_INT
+ *   P9.23  -> TP_RST
+ *
+ * Notes:
+ * - P9.24/P9.26 are intentionally excluded because I2C is already configured.
+ * - The requested SPI signal pins are not a native BBB SPI bus on this header
+ *   mapping, so this overlay configures them as GPIOs rather than enabling
+ *   spi0/spi1.
+ * - P8.31/P8.35/P8.36/P8.37 overlap the HDMI/LCDC pin group, so the overlay
+ *   disables HDMI to release those pads.
+ */
+
+/dts-v1/;
+/plugin/;
+
+&{/chosen} {
+	overlays {
+		BBB-ST7796S-FT6336U-00A0 = "2026-05-03";
+	};
+};
+
+/* Release the LCD data pins reused by this display wiring. */
+&lcdc {
+	status = "disabled";
+};
+
+&tda19988 {
+	status = "disabled";
+};
+
+/*
+ * Re-point the existing cape-universal pinmux helper defaults at GPIO modes.
+ * This applies the muxing when the overlay is loaded without introducing
+ * extra helper devices.
+ */
+&ocp {
+	P8_13_pinmux { pinctrl-0 = <&P8_13_gpio_pin>; };        /* LCD_BL   -> gpio0_23 */
+	P8_14_pinmux { pinctrl-0 = <&P8_14_gpio_input_pin>; };  /* SPI_MISO -> gpio0_26 */
+	P8_17_pinmux { pinctrl-0 = <&P8_17_gpio_pin>; };        /* LCD_CS   -> gpio0_27 */
+	P8_19_pinmux { pinctrl-0 = <&P8_19_gpio_pin>; };        /* LCD_DC   -> gpio0_22 */
+	P8_31_pinmux { pinctrl-0 = <&P8_31_gpio_pin>; };        /* SD_CS    -> gpio0_10 */
+	P8_35_pinmux { pinctrl-0 = <&P8_35_gpio_pin>; };        /* SPI_MOSI -> gpio0_8 */
+	P8_36_pinmux { pinctrl-0 = <&P8_36_gpio_pin>; };        /* SPI_SCL  -> gpio2_16 */
+	P8_37_pinmux { pinctrl-0 = <&P8_37_gpio_pin>; };        /* LCD_RST  -> gpio2_14 */
+	P9_17_pinmux { pinctrl-0 = <&P9_17_gpio_input_pin>; };  /* TP_INT   -> gpio0_5 */
+	P9_23_pinmux { pinctrl-0 = <&P9_23_gpio_pin>; };        /* TP_RST   -> gpio1_17 */
+};

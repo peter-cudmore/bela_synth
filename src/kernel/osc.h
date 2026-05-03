@@ -71,9 +71,11 @@ void update_frequency(
 
 // Update pitch for all N_UNISON sub-voices of a channel (e.g. during glide).
 // detune_cents: total spread across all sub-voices (0 = no spread).
+// osc_note_offsets: optional per-oscillator semitone offsets applied after note + bend.
 void update_voice_pitch(
     float note,
     usize channel,
     const OscillatorArrayConfig* array_config,
     OscillatorVoiceConfig* voice_config,
-    float detune_cents);
+    float detune_cents,
+    const float* osc_note_offsets = nullptr);

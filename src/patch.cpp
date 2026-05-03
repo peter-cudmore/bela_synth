@@ -25,6 +25,30 @@ void init_default_patch(Patch& out) {
     out = Patch{};
 }
 
+
+static float clampf(float v, float lo, float hi) {
+    if (v < lo) return lo;
+    if (v > hi) return hi;
+    return v;
+}
+
+static void clamp_loaded_patch(Patch& patch) {
+    patch.Filter_Attack = clampf(patch.Filter_Attack, kEnvelopeMinMs, kEnvelopeMaxMs);
+    patch.Filter_Decay = clampf(patch.Filter_Decay, kEnvelopeMinMs, kEnvelopeMaxMs);
+    patch.Filter_Release = clampf(patch.Filter_Release, kEnvelopeMinMs, kEnvelopeMaxMs);
+    patch.Amp_Attack = clampf(patch.Amp_Attack, kEnvelopeMinMs, kEnvelopeMaxMs);
+    patch.Amp_Decay = clampf(patch.Amp_Decay, kEnvelopeMinMs, kEnvelopeMaxMs);
+    patch.Amp_Release = clampf(patch.Amp_Release, kEnvelopeMinMs, kEnvelopeMaxMs);
+    patch.effects_config.compressor.attack = clampf(
+        patch.effects_config.compressor.attack,
+        kCompressorMinTimeSeconds, kCompressorMaxTimeSeconds);
+    patch.effects_config.compressor.release = clampf(
+        patch.effects_config.compressor.release,
+        kCompressorMinTimeSeconds, kCompressorMaxTimeSeconds);
+    patch.effects_config.compressor.pre_gain_db = clampf(
+        patch.effects_config.compressor.pre_gain_db,
+        kCompressorPreGainMinDb, kCompressorPreGainMaxDb);
+}
 // ---- RT message helpers -----------------------------------------------------
 
 static void send_float(AppContext* context, Section s, ParameterType p, float v, uint8_t ch = 0) {
@@ -190,11 +214,12 @@ void send_patch_delta(AppContext* context, const Patch& o, const Patch& n) {
     // Compressor
     const auto& ocomp = o.effects_config.compressor;
     const auto& ncomp = n.effects_config.compressor;
-    if (ocomp.enabled   != ncomp.enabled)   send_uint8(context, Compressor, Enabled,   (uint8_t)ncomp.enabled);
-    if (ocomp.threshold != ncomp.threshold) send_float(context, Compressor, Threshold, ncomp.threshold);
-    if (ocomp.ratio     != ncomp.ratio)     send_float(context, Compressor, Ratio,     ncomp.ratio);
-    if (ocomp.attack    != ncomp.attack)    send_float(context, Compressor, Attack,    ncomp.attack);
-    if (ocomp.release   != ncomp.release)   send_float(context, Compressor, Release,   ncomp.release);
+    if (ocomp.enabled     != ncomp.enabled)     send_uint8(context, Compressor, Enabled,   (uint8_t)ncomp.enabled);
+    if (ocomp.threshold   != ncomp.threshold)   send_float(context, Compressor, Threshold, ncomp.threshold);
+    if (ocomp.ratio       != ncomp.ratio)       send_float(context, Compressor, Ratio,     ncomp.ratio);
+    if (ocomp.attack      != ncomp.attack)      send_float(context, Compressor, Attack,    ncomp.attack);
+    if (ocomp.release     != ncomp.release)     send_float(context, Compressor, Release,   ncomp.release);
+    if (ocomp.pre_gain_db != ncomp.pre_gain_db) send_float(context, Compressor, PreGainDb, ncomp.pre_gain_db);
 
     // Delay
     const auto& odl = o.effects_config.delay;
@@ -216,6 +241,22 @@ void send_patch_delta(AppContext* context, const Patch& o, const Patch& n) {
             send_mod_slot(context, i, SlotAmount, ns.amount);
     }
 }
+
+struct CompressorConfigV4 {
+    bool  enabled   = false;
+    float threshold = -12.0f;
+    float ratio     = 4.0f;
+    float attack    = 0.01f;
+    float release   = 0.1f;
+};
+
+struct EffectsConfigV4 {
+    DistortionConfig   distortion;
+    ChorusConfig       chorus;
+    PhaserConfig       phaser;
+    CompressorConfigV4 compressor;
+    FxDelayConfig      delay;
+};
 
 struct PatchV3 {
     WaveformEnum   Osc1_Waveform       = SAW;
@@ -250,18 +291,74 @@ struct PatchV3 {
     char           name[32]            = "Init";
     ModSlot        mod_slots[N_MOD_SLOTS] = {};
     LfoConfig      lfo_config             = {};
-    EffectsConfig  effects_config         = {};
+    EffectsConfigV4 effects_config        = {};
 };
 
-static_assert(sizeof(PatchV3) == sizeof(Patch), "PatchV3 layout diverged");
-static_assert(offsetof(PatchV3, Unison_UnisonDetune) == offsetof(Patch, Unison_UnisonDetune),
-    "PatchV3 migration assumes stable unison offset");
+struct PatchV4 {
+    WaveformEnum   Osc1_Waveform       = SAW;
+    WaveformEnum   Osc2_Waveform       = SAW;
+    WaveformEnum   Osc3_Waveform       = SAW;
+    FilterModeEnum Filter_Mode         = LP;
+    int8_t         Osc1_Coarse         = 0;
+    int8_t         Osc1_Fine           = 0;
+    float          Osc1_Gain           = 1.0f;
+    int8_t         Osc2_Coarse         = 0;
+    int8_t         Osc2_Fine           = 0;
+    float          Osc2_Gain           = 0.0f;
+    int8_t         Osc3_Coarse         = 0;
+    int8_t         Osc3_Fine           = 0;
+    float          Osc3_Gain           = 0.0f;
+    float          Filter_Resonance    = 0.3f;
+    float          Amp_Gain            = 0.8f;
+    float          Filter_Cutoff       = 2000.0f;
+    float          Filter_Attack       = 10.0f;
+    float          Filter_Decay        = 200.0f;
+    float          Filter_Sustain      = 0.7f;
+    float          Filter_Release      = 300.0f;
+    float          Filter_Emphasis     = 0.5f;
+    float          Amp_Attack          = 10.0f;
+    float          Amp_Decay           = 200.0f;
+    float          Amp_Sustain         = 0.7f;
+    float          Amp_Release         = 300.0f;
+    float          Glide_GlideTime     = 0.0f;
+    GlideModeEnum  Glide_Mode          = GLIDE_OFF;
+    uint8_t        Mono_EnvelopeLegato = 0;
+    float          Unison_UnisonDetune = 10.0f;
+    float          Unison_UnisonSpread = 1.0f;
+    char           name[32]            = "Init";
+    ModSlot        mod_slots[N_MOD_SLOTS] = {};
+    LfoConfig      lfo_config             = {};
+    EffectsConfigV4 effects_config        = {};
+};
 
-static Patch migrate_patch_v3(const PatchV3& legacy) {
-    Patch patch{};
+static_assert(sizeof(PatchV3) == sizeof(PatchV4), "PatchV3 layout diverged");
+static_assert(offsetof(PatchV3, Unison_UnisonDetune) == offsetof(PatchV4, Unison_UnisonDetune),
+    "PatchV3 migration assumes stable unison offset");
+static_assert(offsetof(PatchV4, effects_config) == offsetof(Patch, effects_config),
+    "PatchV4 migration assumes effects config stays last");
+
+static PatchV4 migrate_patch_v3(const PatchV3& legacy) {
+    PatchV4 patch{};
     memcpy(&patch, &legacy, sizeof(legacy));
     patch.Glide_Mode = legacy.Glide_Legato ? GLIDE_LEGATO : GLIDE_OFF;
     patch.Mono_EnvelopeLegato = legacy.Glide_Legato ? 1 : 0;
+    return patch;
+}
+
+static Patch migrate_patch_v4(const PatchV4& legacy) {
+    Patch patch{};
+    memcpy(&patch, &legacy, offsetof(PatchV4, effects_config));
+    patch.effects_config.distortion = legacy.effects_config.distortion;
+    patch.effects_config.chorus = legacy.effects_config.chorus;
+    patch.effects_config.phaser = legacy.effects_config.phaser;
+    patch.effects_config.compressor.enabled = legacy.effects_config.compressor.enabled;
+    patch.effects_config.compressor.threshold = legacy.effects_config.compressor.threshold;
+    patch.effects_config.compressor.ratio = legacy.effects_config.compressor.ratio;
+    patch.effects_config.compressor.attack = legacy.effects_config.compressor.attack;
+    patch.effects_config.compressor.release = legacy.effects_config.compressor.release;
+    patch.effects_config.compressor.pre_gain_db = kCompressorPreGainMinDb;
+    patch.effects_config.delay = legacy.effects_config.delay;
+    clamp_loaded_patch(patch);
     return patch;
 }
 
@@ -295,10 +392,17 @@ bool load_patch(uint8_t slot, Patch& out, const char* patches_dir) {
     if (fread(&header, sizeof(header), 1, f) == 1 && header.magic == PATCH_MAGIC) {
         if (header.version == PATCH_VERSION && header.size == sizeof(Patch)) {
             ok = (fread(&out, sizeof(Patch), 1, f) == 1);
+            if (ok) clamp_loaded_patch(out);
+        } else if (header.version == PATCH_VERSION_V4 && header.size == sizeof(PatchV4)) {
+            PatchV4 legacy{};
+            if (fread(&legacy, sizeof(PatchV4), 1, f) == 1) {
+                out = migrate_patch_v4(legacy);
+                ok = true;
+            }
         } else if (header.version == PATCH_VERSION_V3 && header.size == sizeof(PatchV3)) {
             PatchV3 legacy{};
             if (fread(&legacy, sizeof(PatchV3), 1, f) == 1) {
-                out = migrate_patch_v3(legacy);
+                out = migrate_patch_v4(migrate_patch_v3(legacy));
                 ok = true;
             }
         }

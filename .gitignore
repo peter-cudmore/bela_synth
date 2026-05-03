@@ -29,3 +29,17 @@ control_board/cape/cape-backups/cape-2026-05-03_135512.zip
 control_board/cape/fp-info-cache
 
 control_board/control_board-backups/control_board-2026-05-03_132514.zip
+
+build-win/
+
+control_board/cape/cape-backups/cape-2026-05-03_143259.zip
+
+control_board/cape/cape-backups/cape-2026-05-03_161454.zip
+
+control_board/cape/cape-backups/cape-2026-05-03_170153.zip
+
+control_board/cape/cape-backups/cape-2026-05-03_215228.zip
+
+*.zip
+
+*.dtbo

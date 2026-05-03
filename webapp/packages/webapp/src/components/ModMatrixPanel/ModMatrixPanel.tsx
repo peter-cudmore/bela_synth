@@ -13,16 +13,24 @@ const SOURCES: { value: ModSource; label: string }[] = [
 ]
 
 const TARGETS: { value: ModTarget; label: string }[] = [
-  { value: 'filter_cutoff',    label: 'Filter Cutoff' },
-  { value: 'filter_resonance', label: 'Filter Res' },
-  { value: 'osc_pitch',        label: 'Osc Pitch' },
-  { value: 'osc_gain',         label: 'Osc Gain' },
-  { value: 'amp_level',        label: 'Amp Level' },
-  { value: 'unison_detune',    label: 'Unison Detune' },
-  { value: 'env_attack',       label: 'Env Attack' },
-  { value: 'env_decay',        label: 'Env Decay' },
-  { value: 'env_sustain',      label: 'Env Sustain' },
-  { value: 'env_release',      label: 'Env Release' },
+  { value: 'filter_cutoff',      label: 'Filter Cutoff' },
+  { value: 'filter_resonance',   label: 'Filter Res' },
+  { value: 'filter_env_attack',  label: 'Filter Env A' },
+  { value: 'filter_env_decay',   label: 'Filter Env D' },
+  { value: 'filter_env_sustain', label: 'Filter Env S' },
+  { value: 'filter_env_release', label: 'Filter Env R' },
+  { value: 'amp_env_attack',     label: 'Amp Env A' },
+  { value: 'amp_env_decay',      label: 'Amp Env D' },
+  { value: 'amp_env_sustain',    label: 'Amp Env S' },
+  { value: 'amp_env_release',    label: 'Amp Env R' },
+  { value: 'osc1_pitch',         label: 'Osc 1 Pitch' },
+  { value: 'osc2_pitch',         label: 'Osc 2 Pitch' },
+  { value: 'osc3_pitch',         label: 'Osc 3 Pitch' },
+  { value: 'osc1_gain',          label: 'Osc 1 Gain' },
+  { value: 'osc2_gain',          label: 'Osc 2 Gain' },
+  { value: 'osc3_gain',          label: 'Osc 3 Gain' },
+  { value: 'amp_level',          label: 'Amp Level' },
+  { value: 'unison_detune',      label: 'Unison Detune' },
 ]
 
 const SELECT_CLASS =

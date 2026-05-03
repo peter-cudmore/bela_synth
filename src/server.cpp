@@ -447,6 +447,7 @@ bool apply_message_to_patch(Patch& patch, const SynthMessage& msg) {
         case message_id(Compressor, Ratio): patch.effects_config.compressor.ratio = msg.value.value_float; return true;
         case message_id(Compressor, Attack): patch.effects_config.compressor.attack = msg.value.value_float; return true;
         case message_id(Compressor, Release): patch.effects_config.compressor.release = msg.value.value_float; return true;
+        case message_id(Compressor, PreGainDb): patch.effects_config.compressor.pre_gain_db = msg.value.value_float; return true;
 
         case message_id(Delay, Enabled): patch.effects_config.delay.enabled = (msg.value.value_uint8_t != 0); return true;
         case message_id(Delay, Time): patch.effects_config.delay.time = msg.value.value_float; return true;

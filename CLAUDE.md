@@ -24,6 +24,27 @@ pnpm run dev                # dev server at :5173, proxies API to 192.168.1.21:8
 
 Use the `/deploy` skill to build and deploy the synth binary and webapp to Bela hardware at `192.168.1.21`.
 
+## ST7796S / FT6336U pinout
+
+BeagleBone Black header mapping for the current display/touch integration attempt:
+
+### P8
+- `P8.13` — `LCD_BL`
+- `P8.17` — `LCD_CS`
+- `P8.19` — `LCD_DC`
+- `P8.14` — `SPI_MISO`
+- `P8.35` — `SPI_MOSI`
+- `P8.31` — `SD_CS`
+- `P8.37` — `LCD_RST`
+- `P8.36` — `SPI_SCL`
+
+### P9
+- `P9.17` — `TP_INT`
+- `P9.23` — `TP_RST`
+- `P9.24` — `I2C_SCL`
+- `P9.26` — `I2C_SDA`
+
+
 ## Concurrency model
 
 Three contexts:

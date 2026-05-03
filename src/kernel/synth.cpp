@@ -37,6 +37,50 @@ static float clampf(float v, float lo, float hi) {
     return v;
 }
 
+static constexpr float kPitchTrackReferenceNote = 60.0f;
+static constexpr float kOscPitchModRangeSemitones = 24.0f;
+static constexpr float kEnvelopeTimeModRangeMs = 1000.0f;
+static constexpr float kMaxModulatedGainFactor = 2.0f;
+
+float apply_filter_keytrack(float cutoff_hz, float note_offset_semitones, float amount) {
+    if (amount == 0.0f) return cutoff_hz;
+    return cutoff_hz * powf_neon(2.0f, (note_offset_semitones * amount) / 12.0f);
+}
+
+ADSRConfig build_filter_env_mod_config(const ADSRConfig& base, const float mod_accum[N_MOD_TARGETS]) {
+    ADSRConfig config = base;
+    config.attack = clampf(
+        config.attack + mod_accum[MOD_FILTER_ENV_ATTACK] * kEnvelopeTimeModRangeMs,
+        kEnvelopeMinMs, kEnvelopeMaxMs);
+    config.decay = clampf(
+        config.decay + mod_accum[MOD_FILTER_ENV_DECAY] * kEnvelopeTimeModRangeMs,
+        kEnvelopeMinMs, kEnvelopeMaxMs);
+    config.sustain = clampf(
+        config.sustain + mod_accum[MOD_FILTER_ENV_SUSTAIN],
+        0.0f, 1.0f);
+    config.release = clampf(
+        config.release + mod_accum[MOD_FILTER_ENV_RELEASE] * kEnvelopeTimeModRangeMs,
+        kEnvelopeMinMs, kEnvelopeMaxMs);
+    return config;
+}
+
+ADSRConfig build_amp_env_mod_config(const ADSRConfig& base, const float mod_accum[N_MOD_TARGETS]) {
+    ADSRConfig config = base;
+    config.attack = clampf(
+        config.attack + (mod_accum[MOD_ENV_ATTACK] + mod_accum[MOD_AMP_ENV_ATTACK]) * kEnvelopeTimeModRangeMs,
+        kEnvelopeMinMs, kEnvelopeMaxMs);
+    config.decay = clampf(
+        config.decay + (mod_accum[MOD_ENV_DECAY] + mod_accum[MOD_AMP_ENV_DECAY]) * kEnvelopeTimeModRangeMs,
+        kEnvelopeMinMs, kEnvelopeMaxMs);
+    config.sustain = clampf(
+        config.sustain + mod_accum[MOD_ENV_SUSTAIN] + mod_accum[MOD_AMP_ENV_SUSTAIN],
+        0.0f, 1.0f);
+    config.release = clampf(
+        config.release + (mod_accum[MOD_ENV_RELEASE] + mod_accum[MOD_AMP_ENV_RELEASE]) * kEnvelopeTimeModRangeMs,
+        kEnvelopeMinMs, kEnvelopeMaxMs);
+    return config;
+}
+
 // ---- Parameter ramps (de-zippering) -----------------------------------------
 // Each ramp steps the target value over RAMP_BLOCKS render calls (~3 ms).
 // Queued in handle_event for parameters that would otherwise cause zipper noise.
@@ -380,12 +424,12 @@ void handle_event(const SynthMessage& msg) {
         }
         case ID_OF(Filter, Attack): {
             float v = msg.value.value_float;
-            if (v >= 1.0f && v <= 2000.0f) handle_Filter_Attack(v);
+            if (v >= kEnvelopeMinMs && v <= kEnvelopeMaxMs) handle_Filter_Attack(v);
             break;
         }
         case ID_OF(Filter, Decay): {
             float v = msg.value.value_float;
-            if (v >= 1.0f && v <= 2000.0f) handle_Filter_Decay(v);
+            if (v >= kEnvelopeMinMs && v <= kEnvelopeMaxMs) handle_Filter_Decay(v);
             break;
         }
         case ID_OF(Filter, Sustain): {
@@ -395,7 +439,7 @@ void handle_event(const SynthMessage& msg) {
         }
         case ID_OF(Filter, Release): {
             float v = msg.value.value_float;
-            if (v >= 1.0f && v <= 2000.0f) handle_Filter_Release(v);
+            if (v >= kEnvelopeMinMs && v <= kEnvelopeMaxMs) handle_Filter_Release(v);
             break;
         }
 
@@ -407,12 +451,12 @@ void handle_event(const SynthMessage& msg) {
         }
         case ID_OF(Amp, Attack): {
             float v = msg.value.value_float;
-            if (v >= 1.0f && v <= 2000.0f) handle_Amp_Attack(v);
+            if (v >= kEnvelopeMinMs && v <= kEnvelopeMaxMs) handle_Amp_Attack(v);
             break;
         }
         case ID_OF(Amp, Decay): {
             float v = msg.value.value_float;
-            if (v >= 1.0f && v <= 2000.0f) handle_Amp_Decay(v);
+            if (v >= kEnvelopeMinMs && v <= kEnvelopeMaxMs) handle_Amp_Decay(v);
             break;
         }
         case ID_OF(Amp, Sustain): {
@@ -422,7 +466,7 @@ void handle_event(const SynthMessage& msg) {
         }
         case ID_OF(Amp, Release): {
             float v = msg.value.value_float;
-            if (v >= 1.0f && v <= 2000.0f) handle_Amp_Release(v);
+            if (v >= kEnvelopeMinMs && v <= kEnvelopeMaxMs) handle_Amp_Release(v);
             break;
         }
 
@@ -552,11 +596,15 @@ void handle_event(const SynthMessage& msg) {
             break;
         case ID_OF(Compressor, Attack):
             synth.patchConfig.effects_config.compressor.attack =
-                clampf(msg.value.value_float, 0.001f, 1.0f);
+                clampf(msg.value.value_float, kCompressorMinTimeSeconds, kCompressorMaxTimeSeconds);
             break;
         case ID_OF(Compressor, Release):
             synth.patchConfig.effects_config.compressor.release =
-                clampf(msg.value.value_float, 0.01f, 2.0f);
+                clampf(msg.value.value_float, kCompressorMinTimeSeconds, kCompressorMaxTimeSeconds);
+            break;
+        case ID_OF(Compressor, PreGainDb):
+            synth.patchConfig.effects_config.compressor.pre_gain_db =
+                clampf(msg.value.value_float, kCompressorPreGainMinDb, kCompressorPreGainMaxDb);
             break;
 
         // ---- Delay ---------------------------------------------------------
@@ -675,14 +723,26 @@ void render_into(float* buffer, usize samples, usize channels) {
         for (usize i = 0; i < samples; i++) lfo_mean += lfo_buf[i];
         lfo_mean /= (float)samples;
 
-        // --- Mod matrix ---
-        float pitch_norm = ((float)synth.voiceConfig.notes[v].midi_note - 60.0f) / 60.0f;
+        // --- Glide + pitch source ---
+        GlideState* gs = &synth.state.glide_state[v];
+        bool was_gliding = glide_active(gs);
+        float base_note  = was_gliding ? tick_glide(gs, samples) : gs->current_note;
+        float played_note = base_note + synth.state.pitch_bend_offset;
+        float pitch_norm = (played_note - kPitchTrackReferenceNote) / 60.0f;
+        float pitch_note_offset = played_note - kPitchTrackReferenceNote;
         float vel_norm   = (float)synth.voiceConfig.notes[v].velocity / 127.0f;
 
+        // --- Mod matrix ---
         float mod_accum[N_MOD_TARGETS] = {};
+        float filter_cutoff_pitch_track = 0.0f;
         for (usize s = 0; s < N_MOD_SLOTS; s++) {
             const ModSlot& slot = synth.patchConfig.mod_slots[s];
             if (slot.amount == 0.0f) continue;
+            if (slot.source == MOD_PITCH && slot.target == MOD_FILTER_CUTOFF) {
+                filter_cutoff_pitch_track = clampf(filter_cutoff_pitch_track + slot.amount, -1.0f, 1.0f);
+                continue;
+            }
+
             float src = 0.0f;
             switch (slot.source) {
                 case MOD_PITCH:      src = pitch_norm; break;
@@ -694,31 +754,43 @@ void render_into(float* buffer, usize samples, usize channels) {
             acc = clampf(acc + src * slot.amount, -1.0f, 1.0f);
         }
 
-        // Modulated amp ADSR
-        ADSRConfig eff_amp_config = synth.patchConfig.amp_config;
-        eff_amp_config.attack  = clampf(eff_amp_config.attack  + mod_accum[MOD_ENV_ATTACK]  * 1000.0f, 1.0f, 2000.0f);
-        eff_amp_config.decay   = clampf(eff_amp_config.decay   + mod_accum[MOD_ENV_DECAY]   * 1000.0f, 1.0f, 2000.0f);
-        eff_amp_config.sustain = clampf(eff_amp_config.sustain + mod_accum[MOD_ENV_SUSTAIN], 0.0f, 1.0f);
-        eff_amp_config.release = clampf(eff_amp_config.release + mod_accum[MOD_ENV_RELEASE] * 1000.0f, 1.0f, 2000.0f);
+        ADSRConfig eff_filter_env = build_filter_env_mod_config(
+            synth.patchConfig.filter_config.env_config,
+            mod_accum);
+        ADSRSampleDelta eff_filter_deltas;
+        compute_adsr_deltas(&eff_filter_env, &eff_filter_deltas);
+
+        ADSRConfig eff_amp_config = build_amp_env_mod_config(
+            synth.patchConfig.amp_config,
+            mod_accum);
         ADSRSampleDelta eff_amp_deltas;
         compute_adsr_deltas(&eff_amp_config, &eff_amp_deltas);
 
-        // --- Glide + pitch modulation ---
-        GlideState* gs = &synth.state.glide_state[v];
-        bool was_gliding = glide_active(gs);
-        float base_note  = was_gliding ? tick_glide(gs, samples) : gs->current_note;
-
-        if (was_gliding || mod_accum[MOD_OSC_PITCH] != 0.0f || mod_accum[MOD_UNISON_DETUNE] != 0.0f) {
-            float eff_detune = clampf(
-                synth.patchConfig.unison_detune_cents + mod_accum[MOD_UNISON_DETUNE] * 100.0f,
-                0.0f, 100.0f);
+        float osc_note_offsets[N_OSCS] = {
+            (mod_accum[MOD_OSC_PITCH] + mod_accum[MOD_OSC1_PITCH]) * kOscPitchModRangeSemitones,
+            (mod_accum[MOD_OSC_PITCH] + mod_accum[MOD_OSC2_PITCH]) * kOscPitchModRangeSemitones,
+            (mod_accum[MOD_OSC_PITCH] + mod_accum[MOD_OSC3_PITCH]) * kOscPitchModRangeSemitones,
+        };
+        bool has_osc_pitch_mod =
+            (osc_note_offsets[0] != 0.0f) || (osc_note_offsets[1] != 0.0f) || (osc_note_offsets[2] != 0.0f);
+        float eff_detune = clampf(
+            synth.patchConfig.unison_detune_cents + mod_accum[MOD_UNISON_DETUNE] * 100.0f,
+            0.0f, 100.0f);
+        if (was_gliding || has_osc_pitch_mod || mod_accum[MOD_UNISON_DETUNE] != 0.0f) {
             update_voice_pitch(
-                base_note + synth.state.pitch_bend_offset + mod_accum[MOD_OSC_PITCH] * 24.0f,
+                played_note,
                 v,
                 &synth.patchConfig.oscillatorArrayConfig,
                 synth.voiceConfig.oscillatorVoiceConfig,
-                eff_detune);
+                eff_detune,
+                has_osc_pitch_mod ? osc_note_offsets : nullptr);
         }
+
+        float osc_mix[N_OSCS] = {
+            synth.patchConfig.oscillatorArrayConfig.mix[0] * clampf(1.0f + mod_accum[MOD_OSC_GAIN] + mod_accum[MOD_OSC1_GAIN], 0.0f, kMaxModulatedGainFactor),
+            synth.patchConfig.oscillatorArrayConfig.mix[1] * clampf(1.0f + mod_accum[MOD_OSC_GAIN] + mod_accum[MOD_OSC2_GAIN], 0.0f, kMaxModulatedGainFactor),
+            synth.patchConfig.oscillatorArrayConfig.mix[2] * clampf(1.0f + mod_accum[MOD_OSC_GAIN] + mod_accum[MOD_OSC3_GAIN], 0.0f, kMaxModulatedGainFactor),
+        };
 
         // --- Oscillators ---
         for (usize u = 0; u < N_UNISON; u++) {
@@ -735,30 +807,25 @@ void render_into(float* buffer, usize samples, usize channels) {
 
         mix_voice_to_stereo(
             osc_bufs + v * N_UNISON * N_OSCS,
-            synth.patchConfig.oscillatorArrayConfig.mix,
+            osc_mix,
             N_UNISON,
             synth.patchConfig.unison_spread,
             voice_L[v], voice_R[v], samples
         );
 
-        // --- Pre-filter oscillator gain modulation ---
-        float eff_osc_gain = clampf(1.0f + mod_accum[MOD_OSC_GAIN], 0.0f, 2.0f);
-        if (eff_osc_gain != 1.0f) {
-            for (usize i = 0; i < samples; i++) {
-                voice_L[v].samples[i] *= eff_osc_gain;
-                voice_R[v].samples[i] *= eff_osc_gain;
-            }
-        }
-
         // --- Filter ---
         render_adsr_into(
-            &synth.voiceConfig.filter_envelopes[v],
+            &eff_filter_deltas,
             &synth.state.filter_env_state[v],
             env_buf, samples
         );
         SVFConfig voice_filter = synth.patchConfig.filter_config;
+        float tracked_cutoff = apply_filter_keytrack(
+            synth.patchConfig.filter_config.cutoff,
+            pitch_note_offset,
+            filter_cutoff_pitch_track);
         voice_filter.cutoff = clampf(
-            synth.patchConfig.filter_config.cutoff + mod_accum[MOD_FILTER_CUTOFF] * 19980.0f,
+            tracked_cutoff + mod_accum[MOD_FILTER_CUTOFF] * 19980.0f,
             20.0f, 20000.0f);
         float eff_res = clampf(
             synth.patchConfig.filter_config.resonance + mod_accum[MOD_FILTER_RESONANCE],
