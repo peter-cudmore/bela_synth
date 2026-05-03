@@ -2,6 +2,8 @@ import { create } from 'zustand'
 import type { Config, MidiPort, Patch, PatchSlot } from '@bela/types'
 import { api } from '../api/client.ts'
 
+const ENABLE_SERVER_EVENTS = false
+
 interface PatchStore {
   slots: PatchSlot[]
   activeSlotId: number | null
@@ -108,6 +110,11 @@ export const usePatchStore = create<PatchStore>((set, get) => ({
   },
 
   subscribeToEvents: () => {
+    if (!ENABLE_SERVER_EVENTS) {
+      // TODO: re-enable once the server-side event stream is restored.
+      return () => {}
+    }
+
     const es = new EventSource('/api/events')
     es.addEventListener('patch_change', (e: MessageEvent) => {
       const { slot, patch } = JSON.parse(e.data)
