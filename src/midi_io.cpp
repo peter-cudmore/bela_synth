@@ -1,5 +1,6 @@
 #include "midi_io.h"
 #include "app_context.h"
+#include "utils.h"
 #include <messages.hpp>
 #include <chrono>
 
@@ -14,45 +15,67 @@
 #define KLASS_TAG_WaveformEnum   3
 #define KLASS_TAG_FilterModeEnum 4
 
+enum CCScaleTag : uint8_t {
+    CC_SCALE_LINEAR = 0,
+    CC_SCALE_POSITIVE_LOG,
+    CC_SCALE_ZERO_LOG,
+    CC_SCALE_GAIN_DB,
+};
+
 struct CCEntry {
     uint8_t       cc;
     Section       section;
     ParameterType param;
     uint8_t       klass_tag;
+    CCScaleTag    scale_tag;
     float         min;
     float         max;
 };
 
+static float scale_cc_value(const CCEntry& entry, float t) {
+    switch (entry.scale_tag) {
+        case CC_SCALE_POSITIVE_LOG:
+            return positive_log_from_normalized(t, entry.min, entry.max);
+        case CC_SCALE_ZERO_LOG:
+            return zero_inclusive_log_from_normalized(t, entry.min, entry.max);
+        case CC_SCALE_GAIN_DB:
+            return gain_factor_from_normalized(t, entry.min, entry.max);
+        case CC_SCALE_LINEAR:
+        default:
+            return entry.min + t * (entry.max - entry.min);
+    }
+}
+
 static const CCEntry cc_table[] = {
-    { 30, Osc1,   Waveform,     KLASS_TAG_WaveformEnum,   (float)SAW,  (float)SIN  },
-    { 31, Osc2,   Waveform,     KLASS_TAG_WaveformEnum,   (float)SAW,  (float)SIN  },
-    { 32, Osc3,   Waveform,     KLASS_TAG_WaveformEnum,   (float)SAW,  (float)SIN  },
-    { 44, Filter, Mode,         KLASS_TAG_FilterModeEnum, (float)HP,   (float)LP   },
-    { 33, Osc1,   Coarse,       KLASS_TAG_int8_t,         -24.0f,       24.0f      },
-    { 51, Osc1,   Fine,         KLASS_TAG_int8_t,         -100.0f,     100.0f      },
-    { 52, Osc1,   Gain,         KLASS_TAG_float,           0.0f,         1.0f      },
-    { 34, Osc2,   Coarse,       KLASS_TAG_int8_t,         -24.0f,       24.0f      },
-    { 53, Osc2,   Fine,         KLASS_TAG_int8_t,         -100.0f,     100.0f      },
-    { 54, Osc2,   Gain,         KLASS_TAG_float,           0.0f,         1.0f      },
-    { 35, Osc3,   Coarse,       KLASS_TAG_int8_t,         -24.0f,       24.0f      },
-    { 55, Osc3,   Fine,         KLASS_TAG_int8_t,         -100.0f,     100.0f      },
-    { 56, Osc3,   Gain,         KLASS_TAG_float,           0.0f,         1.0f      },
-    { 71, Filter, Resonance,    KLASS_TAG_float,           0.0f,         1.0f      },
-    { 57, Amp,    Gain,         KLASS_TAG_float,           0.0f,         1.0f      },
-    { 74, Filter, Cutoff,       KLASS_TAG_float,          20.0f,     20000.0f      },
-    { 38, Filter, Attack,       KLASS_TAG_float,           1.0f,      2000.0f      },
-    { 39, Filter, Decay,        KLASS_TAG_float,           1.0f,      2000.0f      },
-    { 40, Filter, Sustain,      KLASS_TAG_float,           0.0f,         1.0f      },
-    { 41, Filter, Release,      KLASS_TAG_float,           1.0f,      2000.0f      },
-    { 43, Filter, Emphasis,     KLASS_TAG_float,          -1.0f,         1.0f      },
-    { 73, Amp,    Attack,       KLASS_TAG_float,           1.0f,      2000.0f      },
-    { 36, Amp,    Decay,        KLASS_TAG_float,           1.0f,      2000.0f      },
-    { 37, Amp,    Sustain,      KLASS_TAG_float,           0.0f,         1.0f      },
-    { 72, Amp,    Release,      KLASS_TAG_float,           1.0f,      2000.0f      },
-    { 76, Glide,  GlideTime,    KLASS_TAG_float,           0.0f,      2000.0f      },
-    { 68, Glide,  Legato,       KLASS_TAG_uint8_t,         0.0f,         1.0f      },
-    { 77, Unison, UnisonDetune, KLASS_TAG_float,           0.0f,       100.0f      },
-    { 78, Unison, UnisonSpread, KLASS_TAG_float,           0.0f,         1.0f      },
+    { 30, Osc1,   Waveform,     KLASS_TAG_WaveformEnum,   CC_SCALE_LINEAR,       (float)SAW,  (float)SIN  },
+    { 31, Osc2,   Waveform,     KLASS_TAG_WaveformEnum,   CC_SCALE_LINEAR,       (float)SAW,  (float)SIN  },
+    { 32, Osc3,   Waveform,     KLASS_TAG_WaveformEnum,   CC_SCALE_LINEAR,       (float)SAW,  (float)SIN  },
+    { 44, Filter, Mode,         KLASS_TAG_FilterModeEnum, CC_SCALE_LINEAR,       (float)HP,   (float)LP   },
+    { 33, Osc1,   Coarse,       KLASS_TAG_int8_t,         CC_SCALE_LINEAR,       -24.0f,       24.0f      },
+    { 51, Osc1,   Fine,         KLASS_TAG_int8_t,         CC_SCALE_LINEAR,       -100.0f,     100.0f      },
+    { 52, Osc1,   Gain,         KLASS_TAG_float,          CC_SCALE_GAIN_DB,      kLevelMinDb,  kLevelMaxDb },
+    { 34, Osc2,   Coarse,       KLASS_TAG_int8_t,         CC_SCALE_LINEAR,       -24.0f,       24.0f      },
+    { 53, Osc2,   Fine,         KLASS_TAG_int8_t,         CC_SCALE_LINEAR,       -100.0f,     100.0f      },
+    { 54, Osc2,   Gain,         KLASS_TAG_float,          CC_SCALE_GAIN_DB,      kLevelMinDb,  kLevelMaxDb },
+    { 35, Osc3,   Coarse,       KLASS_TAG_int8_t,         CC_SCALE_LINEAR,       -24.0f,       24.0f      },
+    { 55, Osc3,   Fine,         KLASS_TAG_int8_t,         CC_SCALE_LINEAR,       -100.0f,     100.0f      },
+    { 56, Osc3,   Gain,         KLASS_TAG_float,          CC_SCALE_GAIN_DB,      kLevelMinDb,  kLevelMaxDb },
+    { 71, Filter, Resonance,    KLASS_TAG_float,          CC_SCALE_LINEAR,       0.0f,         1.0f       },
+    { 57, Amp,    Gain,         KLASS_TAG_float,          CC_SCALE_GAIN_DB,      kLevelMinDb,  kLevelMaxDb },
+    { 74, Filter, Cutoff,       KLASS_TAG_float,          CC_SCALE_POSITIVE_LOG, 20.0f,     20000.0f      },
+    { 38, Filter, Attack,       KLASS_TAG_float,          CC_SCALE_POSITIVE_LOG, 1.0f,      2000.0f      },
+    { 39, Filter, Decay,        KLASS_TAG_float,          CC_SCALE_POSITIVE_LOG, 1.0f,      2000.0f      },
+    { 40, Filter, Sustain,      KLASS_TAG_float,          CC_SCALE_LINEAR,       0.0f,         1.0f       },
+    { 41, Filter, Release,      KLASS_TAG_float,          CC_SCALE_POSITIVE_LOG, 1.0f,      2000.0f      },
+    { 43, Filter, Emphasis,     KLASS_TAG_float,          CC_SCALE_LINEAR,      -1.0f,         1.0f       },
+    { 73, Amp,    Attack,       KLASS_TAG_float,          CC_SCALE_POSITIVE_LOG, 1.0f,      2000.0f      },
+    { 36, Amp,    Decay,        KLASS_TAG_float,          CC_SCALE_POSITIVE_LOG, 1.0f,      2000.0f      },
+    { 37, Amp,    Sustain,      KLASS_TAG_float,          CC_SCALE_LINEAR,       0.0f,         1.0f       },
+    { 72, Amp,    Release,      KLASS_TAG_float,          CC_SCALE_POSITIVE_LOG, 1.0f,      2000.0f      },
+    { 76, Glide,  GlideTime,    KLASS_TAG_float,          CC_SCALE_ZERO_LOG,     1.0f,      2000.0f      },
+    { 68, Glide,  Legato,       KLASS_TAG_uint8_t,        CC_SCALE_LINEAR,       0.0f,         1.0f       },
+    { 77, Unison, UnisonDetune, KLASS_TAG_float,          CC_SCALE_LINEAR,       0.0f,       100.0f      },
+    { 78, Unison, UnisonSpread, KLASS_TAG_float,          CC_SCALE_LINEAR,       0.0f,         1.0f       },
 };
 
 static const uint8_t CC_TABLE_LEN = sizeof(cc_table) / sizeof(cc_table[0]);
@@ -116,7 +139,7 @@ static void on_cc_event(AppContext* ctx, uint8_t channel,
         if (cc_table[i].cc != cc) continue;
 
         float t      = value / 127.0f;
-        float scaled = cc_table[i].min + t * (cc_table[i].max - cc_table[i].min);
+        float scaled = scale_cc_value(cc_table[i], t);
 
         SynthMessage msg{};
         msg.destination = cc_table[i].section;

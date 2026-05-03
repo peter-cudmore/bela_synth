@@ -1,4 +1,4 @@
-import type { OscParams, Patch } from '@bela/types'
+import { MAX_LEVEL_GAIN, type OscParams, type Patch } from '@bela/types'
 import Toggle from '../controls/Toggle.tsx'
 import Panel from '../controls/Panel.tsx'
 import Knob from '../controls/Knob.tsx'
@@ -32,19 +32,14 @@ export default function OscillatorPanel() {
                   <Knob value={osc.octave} min={-2}   max={2}   label="Oct"   onChange={(v) => updateOsc(i, { octave: Math.round(v) })}   decimals={0} />
                   <Knob value={osc.semi}   min={-12}  max={12}  label="Semi"  onChange={(v) => updateOsc(i, { semi: Math.round(v) })}     decimals={0} />
                   <Knob value={osc.fine}   min={-100} max={100} label="Fine"  onChange={(v) => updateOsc(i, { fine: Math.round(v) })}     decimals={0} unit="¢" />
-                  <Knob value={osc.level}  min={0}    max={1}   label="Level" onChange={(v) => updateOsc(i, { level: v })}                decimals={2} />
+                  <Knob value={osc.level}  min={0}    max={MAX_LEVEL_GAIN} label="Level" onChange={(v) => updateOsc(i, { level: v })} scale="gain" />
                 </div>
               </div>
             )
           })}
         </div>
 
-        {/* Glide row */}
         <div className="flex items-center gap-4 border-t border-gray-700 pt-2">
-          <Toggle
-            value={editingPatch.glide.enabled} label="Glide"
-            onChange={(v) => updateParam((p) => ({ ...p, glide: { ...p.glide, enabled: v } }))}
-          />
           <Toggle
             value={editingPatch.glide.legato} label="Legato"
             onChange={(v) => updateParam((p) => ({ ...p, glide: { ...p.glide, legato: v } }))}
@@ -52,7 +47,7 @@ export default function OscillatorPanel() {
           <Knob
             value={editingPatch.glide.time} min={0} max={2} label="Time"
             onChange={(v) => updateParam((p) => ({ ...p, glide: { ...p.glide, time: v } }))}
-            decimals={2} unit="s"
+            scale="zero-log" curveMin={0.001} decimals={3} unit="s"
           />
         </div>
       </div>

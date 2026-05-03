@@ -41,11 +41,10 @@ void render(BelaContext* context, void* userData) {
     }
     // The non-RT thread writes control messages into to_audio_thread; the RT
     // thread drains them here without blocking.
-/*
+
     if (ctx->to_audio_thread.readRt(msg) > 0) {
         handle_event(msg);
     }
-    */
 }
 
 void cleanup(BelaContext* context, void* userData) {}

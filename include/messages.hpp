@@ -46,7 +46,7 @@ enum ParameterType : uint8_t {
     Waveform,       // Osc1/2/3: WaveformEnum; Lfo: LfoWaveform via value_uint8_t
     Coarse,         // Osc1/2/3: int8_t semitones
     Fine,           // Osc1/2/3: int8_t cents
-    Gain,           // Osc1/2/3, Amp: float 0-1
+    Gain,           // Osc1/2/3, Amp: float gain factor (0 = mute, up to +6 dB)
     Mode,           // Filter: FilterModeEnum
     Cutoff,         // Filter: float Hz
     Resonance,      // Filter: float 0-1
@@ -66,7 +66,7 @@ enum ParameterType : uint8_t {
     Mix,            // Chorus, Phaser, Delay: float 0-1 wet
     Enabled,        // All effects: uint8_t 0/1
     Drive,          // Distortion: float 0-1
-    Level,          // Distortion: float 0-1
+    Level,          // Distortion: float gain factor (0 = mute, up to +6 dB)
     Depth,          // Chorus, Phaser: float 0-1
     Feedback,       // Phaser, Delay: float 0-1
     Threshold,      // Compressor: float dBFS

@@ -40,10 +40,10 @@ export default function EnvelopeEditor({ value, onChange, horizontal = false }: 
   )
   const knobs = (
     <div className="flex gap-3 justify-center">
-      <Knob value={value.attack}  min={0.001} max={5}  label="A" onChange={(v) => onChange({ ...value, attack:  v })} decimals={2} unit="s" />
-      <Knob value={value.decay}   min={0.001} max={5}  label="D" onChange={(v) => onChange({ ...value, decay:   v })} decimals={2} unit="s" />
+      <Knob value={value.attack}  min={0.001} max={5}  label="A" onChange={(v) => onChange({ ...value, attack:  v })} scale="log" decimals={3} unit="s" />
+      <Knob value={value.decay}   min={0.001} max={5}  label="D" onChange={(v) => onChange({ ...value, decay:   v })} scale="log" decimals={3} unit="s" />
       <Knob value={value.sustain} min={0}     max={1}  label="S" onChange={(v) => onChange({ ...value, sustain: v })} decimals={2} />
-      <Knob value={value.release} min={0.001} max={10} label="R" onChange={(v) => onChange({ ...value, release: v })} decimals={2} unit="s" />
+      <Knob value={value.release} min={0.001} max={10} label="R" onChange={(v) => onChange({ ...value, release: v })} scale="log" decimals={3} unit="s" />
     </div>
   )
 

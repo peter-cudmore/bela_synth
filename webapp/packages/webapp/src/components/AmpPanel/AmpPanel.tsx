@@ -1,3 +1,4 @@
+import { MAX_LEVEL_GAIN } from '@bela/types'
 import Panel from '../controls/Panel.tsx'
 import Knob from '../controls/Knob.tsx'
 import EnvelopeEditor from '../controls/EnvelopeEditor.tsx'
@@ -15,9 +16,9 @@ export default function AmpPanel() {
         <EnvelopeEditor value={amp.env} onChange={(env) => updateParam((p) => ({ ...p, amp: { ...p.amp, env } }))} />
         <div className="flex items-center gap-4 border-t border-gray-700 pt-3">
           <Knob
-            value={amp.level} min={0} max={1} label="Level"
+            value={amp.level} min={0} max={MAX_LEVEL_GAIN} label="Level"
             onChange={(v) => updateParam((p) => ({ ...p, amp: { ...p.amp, level: v } }))}
-            decimals={2}
+            scale="gain"
           />
           <div className="border-l border-gray-700 pl-4 flex items-center gap-4">
             <Knob

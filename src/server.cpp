@@ -32,6 +32,7 @@ constexpr const char* kSseContentType = "text/event-stream";
 constexpr size_t kSseBlockSize = 1024;
 constexpr size_t kMaxSsePendingBytes = 256 * 1024;
 constexpr long kPipePollTimeoutMs = 25;
+constexpr int kShutdownPumpIterations = 40;
 char kEmptyBody[] = "";
 
 struct SseClient {
@@ -272,12 +273,27 @@ void resume_sse_client(SseClient& client) {
     MHD_resume_connection(client.connection);
 }
 
-void resume_all_sse_clients() {
+void close_sse_client(SseClient& client) {
+    client.closing = true;
+    client.pending.clear();
+    resume_sse_client(client);
+}
+
+void close_all_sse_clients() {
     for (SseClient* client : s_sse_clients) {
         if (client != nullptr) {
-            resume_sse_client(*client);
+            close_sse_client(*client);
         }
     }
+}
+
+bool any_sse_clients_suspended() {
+    for (const SseClient* client : s_sse_clients) {
+        if (client != nullptr && client->suspended) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void append_sse_frame(SseClient& client, const std::string& frame) {
@@ -285,8 +301,7 @@ void append_sse_frame(SseClient& client, const std::string& frame) {
         return;
     }
     if (client.pending.size() + frame.size() > kMaxSsePendingBytes) {
-        client.closing = true;
-        resume_sse_client(client);
+        close_sse_client(client);
         return;
     }
     client.pending.append(frame);
@@ -492,9 +507,65 @@ bool drain_pipe_events() {
     return drained_any;
 }
 
+bool pump_http_daemon_once(long max_wait_ms) {
+    if (s_daemon == nullptr) {
+        return false;
+    }
+
+    fd_set read_fds;
+    fd_set write_fds;
+    fd_set except_fds;
+    FD_ZERO(&read_fds);
+    FD_ZERO(&write_fds);
+    FD_ZERO(&except_fds);
+
+    MHD_socket max_fd = 0;
+    if (MHD_YES != MHD_get_fdset(s_daemon, &read_fds, &write_fds, &except_fds, &max_fd)) {
+        std::fprintf(stderr, "Failed to get HTTP server fd set\n");
+        return false;
+    }
+
+    timeval timeout {};
+    timeout.tv_sec = 0;
+    timeout.tv_usec = max_wait_ms * 1000;
+    MHD_UNSIGNED_LONG_LONG timeout_ms = 0;
+    if (MHD_YES == MHD_get_timeout(s_daemon, &timeout_ms)) {
+        const MHD_UNSIGNED_LONG_LONG bounded_ms = std::min<MHD_UNSIGNED_LONG_LONG>(
+            timeout_ms,
+            static_cast<MHD_UNSIGNED_LONG_LONG>(max_wait_ms));
+        timeout.tv_sec = static_cast<long>(bounded_ms / 1000);
+        timeout.tv_usec = static_cast<long>((bounded_ms % 1000) * 1000);
+    }
+
+    const int ready = select(static_cast<int>(max_fd) + 1,
+                             &read_fds,
+                             &write_fds,
+                             &except_fds,
+                             &timeout);
+    if (ready < 0) {
+        if (errno != EINTR) {
+            std::fprintf(stderr, "HTTP select failed: %s\n", std::strerror(errno));
+            return false;
+        }
+        FD_ZERO(&read_fds);
+        FD_ZERO(&write_fds);
+        FD_ZERO(&except_fds);
+    }
+
+    if (MHD_YES != MHD_run_from_select(s_daemon, &read_fds, &write_fds, &except_fds)) {
+        std::fprintf(stderr, "HTTP server event loop failed\n");
+        return false;
+    }
+
+    return true;
+}
+
 int handle_sse_request(struct MHD_Connection* connection, RequestContext& request) {
     if (request.sse_client != nullptr) {
         return MHD_YES;
+    }
+    if (s_stop_requested.load()) {
+        return queue_empty_response(connection, MHD_HTTP_SERVICE_UNAVAILABLE, true);
     }
 
     auto client = std::make_unique<SseClient>();
@@ -502,7 +573,6 @@ int handle_sse_request(struct MHD_Connection* connection, RequestContext& reques
     client->pending = ": connected\n\n";
     request.sse_client = std::move(client);
     s_sse_clients.push_back(request.sse_client.get());
-
     struct MHD_Response* response = MHD_create_response_from_callback(
         MHD_SIZE_UNKNOWN,
         kSseBlockSize,
@@ -938,61 +1008,33 @@ void run_server(AppContext* ctx) {
     std::fprintf(stdout, "REST server listening on port %u\n", static_cast<unsigned>(kServerPort));
 
     while (!s_stop_requested.load()) {
-        fd_set read_fds;
-        fd_set write_fds;
-        fd_set except_fds;
-        FD_ZERO(&read_fds);
-        FD_ZERO(&write_fds);
-        FD_ZERO(&except_fds);
-
-        MHD_socket max_fd = 0;
-        if (MHD_YES != MHD_get_fdset(s_daemon, &read_fds, &write_fds, &except_fds, &max_fd)) {
-            std::fprintf(stderr, "Failed to get HTTP server fd set\n");
+        if (!pump_http_daemon_once(kPipePollTimeoutMs)) {
             break;
-        }
-
-        timeval timeout {};
-        timeout.tv_sec = 0;
-        timeout.tv_usec = kPipePollTimeoutMs * 1000;
-        timeval* timeout_ptr = &timeout;
-        MHD_UNSIGNED_LONG_LONG timeout_ms = 0;
-        if (MHD_YES == MHD_get_timeout(s_daemon, &timeout_ms)) {
-            const MHD_UNSIGNED_LONG_LONG bounded_ms = std::min<MHD_UNSIGNED_LONG_LONG>(
-                timeout_ms,
-                static_cast<MHD_UNSIGNED_LONG_LONG>(kPipePollTimeoutMs));
-            timeout.tv_sec = static_cast<long>(bounded_ms / 1000);
-            timeout.tv_usec = static_cast<long>((bounded_ms % 1000) * 1000);
-        }
-
-        const int ready = select(static_cast<int>(max_fd) + 1,
-                                 &read_fds,
-                                 &write_fds,
-                                 &except_fds,
-                                 timeout_ptr);
-        if (ready < 0) {
-            if (errno != EINTR) {
-                std::fprintf(stderr, "HTTP select failed: %s\n", std::strerror(errno));
-                break;
-            }
-            FD_ZERO(&read_fds);
-            FD_ZERO(&write_fds);
-            FD_ZERO(&except_fds);
         }
 
         const bool drained_events = drain_pipe_events();
 
-        if (MHD_YES != MHD_run_from_select(s_daemon, &read_fds, &write_fds, &except_fds)) {
-            std::fprintf(stderr, "HTTP server event loop failed\n");
-            break;
-        }
         if (drained_events && !s_sse_clients.empty() && MHD_YES != MHD_run(s_daemon)) {
             std::fprintf(stderr, "HTTP server SSE pump failed\n");
             break;
         }
     }
 
-    resume_all_sse_clients();
-    if (!s_sse_clients.empty()) {
+    close_all_sse_clients();
+    for (int i = 0; i < kShutdownPumpIterations && !s_sse_clients.empty(); ++i) {
+        if (MHD_YES != MHD_run(s_daemon)) {
+            std::fprintf(stderr, "HTTP server shutdown pump failed\n");
+            break;
+        }
+        if (s_sse_clients.empty()) {
+            break;
+        }
+        if (!pump_http_daemon_once(kPipePollTimeoutMs)) {
+            break;
+        }
+    }
+    if (any_sse_clients_suspended()) {
+        close_all_sse_clients();
         MHD_run(s_daemon);
     }
     MHD_stop_daemon(s_daemon);

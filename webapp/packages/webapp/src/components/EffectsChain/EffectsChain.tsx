@@ -1,4 +1,4 @@
-import type { Patch } from '@bela/types'
+import { MAX_LEVEL_GAIN, type Patch } from '@bela/types'
 import Panel from '../controls/Panel.tsx'
 import Knob from '../controls/Knob.tsx'
 import Toggle from '../controls/Toggle.tsx'
@@ -38,19 +38,19 @@ export default function EffectsChain() {
         <EffectBlock title="Distortion" enabled={effects.distortion.enabled}
           onToggle={(v) => fx({ distortion: { ...effects.distortion, enabled: v } })}>
           <Knob value={effects.distortion.drive} min={0} max={1} label="Drive" onChange={(v) => fx({ distortion: { ...effects.distortion, drive: v } })} decimals={2} />
-          <Knob value={effects.distortion.level} min={0} max={1} label="Level" onChange={(v) => fx({ distortion: { ...effects.distortion, level: v } })} decimals={2} />
+          <Knob value={effects.distortion.level} min={0} max={MAX_LEVEL_GAIN} label="Level" onChange={(v) => fx({ distortion: { ...effects.distortion, level: v } })} scale="gain" />
         </EffectBlock>
 
         <EffectBlock title="Chorus" enabled={effects.chorus.enabled}
           onToggle={(v) => fx({ chorus: { ...effects.chorus, enabled: v } })}>
-          <Knob value={effects.chorus.rate}  min={0.1} max={5} label="Rate"  onChange={(v) => fx({ chorus: { ...effects.chorus, rate:  v } })} decimals={2} unit="Hz" />
+          <Knob value={effects.chorus.rate}  min={0.1} max={5} label="Rate"  onChange={(v) => fx({ chorus: { ...effects.chorus, rate:  v } })} scale="log" decimals={2} unit="Hz" />
           <Knob value={effects.chorus.depth} min={0}   max={1} label="Depth" onChange={(v) => fx({ chorus: { ...effects.chorus, depth: v } })} decimals={2} />
           <Knob value={effects.chorus.mix}   min={0}   max={1} label="Mix"   onChange={(v) => fx({ chorus: { ...effects.chorus, mix:   v } })} decimals={2} />
         </EffectBlock>
 
         <EffectBlock title="Phaser" enabled={effects.phaser.enabled}
           onToggle={(v) => fx({ phaser: { ...effects.phaser, enabled: v } })}>
-          <Knob value={effects.phaser.rate}     min={0.1} max={5} label="Rate"  onChange={(v) => fx({ phaser: { ...effects.phaser, rate:     v } })} decimals={2} unit="Hz" />
+          <Knob value={effects.phaser.rate}     min={0.1} max={5} label="Rate"  onChange={(v) => fx({ phaser: { ...effects.phaser, rate:     v } })} scale="log" decimals={2} unit="Hz" />
           <Knob value={effects.phaser.depth}    min={0}   max={1} label="Depth" onChange={(v) => fx({ phaser: { ...effects.phaser, depth:    v } })} decimals={2} />
           <Knob value={effects.phaser.feedback} min={0}   max={1} label="Fdbk"  onChange={(v) => fx({ phaser: { ...effects.phaser, feedback: v } })} decimals={2} />
           <Knob value={effects.phaser.mix}      min={0}   max={1} label="Mix"   onChange={(v) => fx({ phaser: { ...effects.phaser, mix:      v } })} decimals={2} />
@@ -60,8 +60,8 @@ export default function EffectsChain() {
           onToggle={(v) => fx({ compressor: { ...effects.compressor, enabled: v } })}>
           <Knob value={effects.compressor.threshold} min={-60} max={0}   label="Thr"   onChange={(v) => fx({ compressor: { ...effects.compressor, threshold: v } })} decimals={1} unit="dB" />
           <Knob value={effects.compressor.ratio}     min={1}   max={20}  label="Ratio" onChange={(v) => fx({ compressor: { ...effects.compressor, ratio:     v } })} decimals={1} />
-          <Knob value={effects.compressor.attack}    min={0.001} max={1} label="Atk"   onChange={(v) => fx({ compressor: { ...effects.compressor, attack:    v } })} decimals={3} unit="s" />
-          <Knob value={effects.compressor.release}   min={0.01}  max={2} label="Rel"   onChange={(v) => fx({ compressor: { ...effects.compressor, release:   v } })} decimals={2} unit="s" />
+          <Knob value={effects.compressor.attack}    min={0.001} max={1} label="Atk"   onChange={(v) => fx({ compressor: { ...effects.compressor, attack:    v } })} scale="log" decimals={3} unit="s" />
+          <Knob value={effects.compressor.release}   min={0.01}  max={2} label="Rel"   onChange={(v) => fx({ compressor: { ...effects.compressor, release:   v } })} scale="log" decimals={2} unit="s" />
         </EffectBlock>
 
         <EffectBlock title="Delay" enabled={effects.delay.enabled}

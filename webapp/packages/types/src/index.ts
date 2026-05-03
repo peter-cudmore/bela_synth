@@ -1,8 +1,12 @@
 export type WaveForm = 'saw' | 'square' | 'sine'
 
+export const MIN_LEVEL_DB = -60
+export const MAX_LEVEL_DB = 6
+export const MAX_LEVEL_GAIN = Math.pow(10, MAX_LEVEL_DB / 20)
+
 export interface OscParams {
   waveform: WaveForm
-  level: number    // 0.0–1.0
+  level: number    // gain factor, 0 = mute, 1.0 = unity, ~1.995 = +6 dB
   octave: number   // -2–+2
   semi: number     // -12–+12
   fine: number     // -100–+100 cents
@@ -27,7 +31,7 @@ export interface FilterParams {
 
 export interface AmpParams {
   env: EnvParams
-  level: number  // 0.0–1.0
+  level: number  // gain factor, 0 = mute, 1.0 = unity, ~1.995 = +6 dB
 }
 
 export interface UnisonParams {
@@ -36,15 +40,14 @@ export interface UnisonParams {
 }
 
 export interface GlideParams {
-  enabled: boolean
-  time: number     // seconds, 0.0–2.0
+  time: number     // seconds, 0.0 = glide off, 2.0 = max glide
   legato: boolean
 }
 
 export interface DistortionParams {
   enabled: boolean
   drive: number  // 0.0–1.0
-  level: number  // 0.0–1.0
+  level: number  // gain factor, 0 = mute, 1.0 = unity, ~1.995 = +6 dB
 }
 
 export interface ChorusParams {
@@ -183,7 +186,7 @@ export const DEFAULT_PATCH: Patch = {
     env: { ...DEFAULT_ENV },
     level: 0.8,
   },
-  glide: { enabled: false, time: 0.1, legato: false },
+  glide: { time: 0.0, legato: false },
   lfo: { ...DEFAULT_LFO },
   mod_matrix: [],
   effects: {

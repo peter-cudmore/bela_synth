@@ -3,6 +3,7 @@
 #include <messages.hpp>
 #include <string.h>
 #include "../patch_bank.h"
+#include "../utils.h"
 
 struct Synth {
     PatchConfig  patchConfig;
@@ -171,6 +172,9 @@ void handle_note_event(uint8_t channel, NoteOnOffEvent event) {
     if (channel >= MAX_VOICES) return;
 
     if (event.vel == 0) {
+        if (synth.state.amp_env_state[channel].phase == ADSR_STATE_SILENT) return;
+        // Latest note owns the voice; ignore stale note-offs from earlier overlaps.
+        if (event.note != synth.voiceConfig.notes[channel].midi_note) return;
         begin_release(synth.state.amp_env_state + channel);
         begin_release(synth.state.filter_env_state + channel);
         return;
@@ -443,7 +447,7 @@ void handle_event(const SynthMessage& msg) {
             break;
         case ID_OF(Distortion, Level):
             synth.patchConfig.effects_config.distortion.level =
-                clampf(msg.value.value_float, 0.0f, 1.0f);
+                clampf(msg.value.value_float, 0.0f, max_gain_factor());
             break;
 
         // ---- Chorus --------------------------------------------------------

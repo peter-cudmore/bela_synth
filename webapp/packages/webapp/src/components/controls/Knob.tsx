@@ -1,4 +1,7 @@
+import { MAX_LEVEL_DB, MIN_LEVEL_DB } from '@bela/types'
 import { useCallback, useRef } from 'react'
+
+type KnobScale = 'linear' | 'log' | 'zero-log' | 'gain'
 
 interface KnobProps {
   value: number
@@ -6,7 +9,8 @@ interface KnobProps {
   max: number
   label: string
   onChange: (value: number) => void
-  scale?: 'linear' | 'log'
+  scale?: KnobScale
+  curveMin?: number
   decimals?: number
   unit?: string
 }
@@ -31,20 +35,87 @@ function arcPath(startDeg: number, endDeg: number): string {
   return `M ${x1.toFixed(2)} ${y1.toFixed(2)} A ${TRACK_R} ${TRACK_R} 0 ${large} 1 ${x2.toFixed(2)} ${y2.toFixed(2)}`
 }
 
-function toNorm(v: number, min: number, max: number, scale: 'linear' | 'log'): number {
-  if (scale === 'log') return Math.log(v / min) / Math.log(max / min)
-  return (v - min) / (max - min)
+function clamp01(n: number): number {
+  return Math.max(0, Math.min(1, n))
 }
 
-function fromNorm(n: number, min: number, max: number, scale: 'linear' | 'log'): number {
-  if (scale === 'log') return min * Math.pow(max / min, n)
-  return min + n * (max - min)
+function dbToFactor(db: number): number {
+  return Math.pow(10, db / 20)
 }
 
-export default function Knob({ value, min, max, label, onChange, scale = 'linear', decimals = 2, unit = '' }: KnobProps) {
+function factorToDb(factor: number): number {
+  return 20 * Math.log10(factor)
+}
+
+function logFloor(min: number, curveMin?: number): number {
+  return curveMin ?? Math.max(min, Number.MIN_VALUE)
+}
+
+function toNorm(v: number, min: number, max: number, scale: KnobScale, curveMin?: number): number {
+  switch (scale) {
+    case 'log':
+      return Math.log(v / min) / Math.log(max / min)
+    case 'zero-log': {
+      if (v <= min) return 0
+      const floor = logFloor(min, curveMin)
+      return Math.log(v / floor) / Math.log(max / floor)
+    }
+    case 'gain':
+      if (v <= 0) return 0
+      return (factorToDb(v) - MIN_LEVEL_DB) / (MAX_LEVEL_DB - MIN_LEVEL_DB)
+    case 'linear':
+    default:
+      return (v - min) / (max - min)
+  }
+}
+
+function fromNorm(n: number, min: number, max: number, scale: KnobScale, curveMin?: number): number {
+  switch (scale) {
+    case 'log':
+      return min * Math.pow(max / min, n)
+    case 'zero-log': {
+      if (n <= 0) return min
+      const floor = logFloor(min, curveMin)
+      return floor * Math.pow(max / floor, n)
+    }
+    case 'gain':
+      if (n <= 0) return 0
+      return dbToFactor(MIN_LEVEL_DB + n * (MAX_LEVEL_DB - MIN_LEVEL_DB))
+    case 'linear':
+    default:
+      return min + n * (max - min)
+  }
+}
+
+function formatDisplay(value: number, scale: KnobScale, decimals: number, unit: string): string {
+  if (scale === 'gain') {
+    if (value <= 0) return 'Mute'
+    const db = factorToDb(value)
+    return `${db >= 0 ? '+' : ''}${db.toFixed(1)}dB`
+  }
+
+  const trimmedUnit = unit.trim()
+  if (trimmedUnit === 'Hz' && value >= 1000) {
+    return `${(value / 1000).toFixed(1)}k`
+  }
+
+  return value.toFixed(decimals)
+}
+
+export default function Knob({
+  value,
+  min,
+  max,
+  label,
+  onChange,
+  scale = 'linear',
+  curveMin,
+  decimals = 2,
+  unit = '',
+}: KnobProps) {
   const dragRef = useRef<{ startY: number; startNorm: number } | null>(null)
 
-  const norm = Math.max(0, Math.min(1, toNorm(value, min, max, scale)))
+  const norm = clamp01(toNorm(value, min, max, scale, curveMin))
   const angle = ANGLE_MIN + norm * (ANGLE_MAX - ANGLE_MIN)
 
   const indicatorRad = (angle - 90) * Math.PI / 180
@@ -59,15 +130,13 @@ export default function Knob({ value, min, max, label, onChange, scale = 'linear
   const onPointerMove = useCallback((e: React.PointerEvent<SVGSVGElement>) => {
     if (!dragRef.current) return
     const dy = dragRef.current.startY - e.clientY
-    const newNorm = Math.max(0, Math.min(1, dragRef.current.startNorm + dy * SENSITIVITY))
-    onChange(fromNorm(newNorm, min, max, scale))
-  }, [min, max, scale, onChange])
+    const newNorm = clamp01(dragRef.current.startNorm + dy * SENSITIVITY)
+    onChange(fromNorm(newNorm, min, max, scale, curveMin))
+  }, [curveMin, max, min, onChange, scale])
 
   const onPointerUp = useCallback(() => { dragRef.current = null }, [])
 
-  const display = scale === 'log' && value >= 1000
-    ? `${(value / 1000).toFixed(1)}k`
-    : value.toFixed(decimals)
+  const display = formatDisplay(value, scale, decimals, unit)
 
   return (
     <div className="flex flex-col items-center gap-0.5 select-none">
@@ -79,18 +148,14 @@ export default function Knob({ value, min, max, label, onChange, scale = 'linear
         onPointerMove={onPointerMove}
         onPointerUp={onPointerUp}
       >
-        {/* Track */}
         <path d={arcPath(ANGLE_MIN, ANGLE_MAX)} fill="none" stroke="#374151" strokeWidth={3} strokeLinecap="round" />
-        {/* Value arc — only render when there's a meaningful value */}
         {norm > 0.005 && (
           <path d={arcPath(ANGLE_MIN, angle)} fill="none" stroke="#e94560" strokeWidth={3} strokeLinecap="round" />
         )}
-        {/* Knob body */}
         <circle cx={CX} cy={CY} r={KNOB_R} fill="#111827" />
-        {/* Indicator */}
         <line x1={CX} y1={CY} x2={ix.toFixed(2)} y2={iy.toFixed(2)} stroke="#e94560" strokeWidth={2} strokeLinecap="round" />
       </svg>
-      <span className="text-xs text-gray-300 tabular-nums leading-none">{display}{unit}</span>
+      <span className="text-xs text-gray-300 tabular-nums leading-none">{display}{scale === 'gain' ? '' : unit}</span>
       <span className="text-xs text-gray-600 leading-none">{label}</span>
     </div>
   )

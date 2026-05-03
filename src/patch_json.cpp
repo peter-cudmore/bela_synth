@@ -1,4 +1,5 @@
 #include "patch_json.h"
+#include "utils.h"
 #include <cJSON.h>
 #include <string.h>
 
@@ -188,7 +189,6 @@ char* patch_to_json(const Patch& p) {
     cJSON_AddItemToObject(root, "amp", amp);
 
     cJSON* glide = cJSON_CreateObject();
-    cJSON_AddBoolToObject(glide, "enabled", p.Glide_GlideTime > 0.0f ? 1 : 0);
     cJSON_AddNumberToObject(glide, "time", (double)p.Glide_GlideTime / 1000.0);
     cJSON_AddBoolToObject(glide, "legato", p.Glide_Legato ? 1 : 0);
     cJSON_AddItemToObject(root, "glide", glide);
@@ -249,7 +249,7 @@ static void parse_osc(cJSON* obj, WaveformEnum& waveform, float& level,
     if (!obj || !cJSON_IsObject(obj)) return;
     const char* wf = get_str(obj, "waveform");
     if (wf) waveform = waveform_from_str(wf);
-    level  = clampf((float)get_num(obj, "level", level), 0.0f, 1.0f);
+    level  = clampf((float)get_num(obj, "level", level), 0.0f, max_gain_factor());
     int octave = (int)get_num(obj, "octave", (double)((int)coarse / 12));
     int semi   = (int)get_num(obj, "semi",   (double)((int)coarse % 12));
     coarse = clampi8(octave * 12 + semi, -24, 24);
@@ -306,16 +306,15 @@ bool json_to_patch(const char* json, Patch& p) {
 
     cJSON* amp = cJSON_GetObjectItemCaseSensitive(root, "amp");
     if (amp && cJSON_IsObject(amp)) {
-        p.Amp_Gain = clampf((float)get_num(amp, "level", p.Amp_Gain), 0.0f, 1.0f);
+        p.Amp_Gain = clampf((float)get_num(amp, "level", p.Amp_Gain), 0.0f, max_gain_factor());
         parse_env(cJSON_GetObjectItemCaseSensitive(amp, "env"),
                   p.Amp_Attack, p.Amp_Decay, p.Amp_Sustain, p.Amp_Release);
     }
 
     cJSON* glide = cJSON_GetObjectItemCaseSensitive(root, "glide");
     if (glide && cJSON_IsObject(glide)) {
-        int enabled  = get_bool_val(glide, "enabled", p.Glide_GlideTime > 0.0f ? 1 : 0);
         float time_s = (float)get_num(glide, "time", (double)p.Glide_GlideTime / 1000.0);
-        p.Glide_GlideTime = enabled ? clampf(time_s * 1000.0f, 0.0f, 2000.0f) : 0.0f;
+        p.Glide_GlideTime = clampf(time_s * 1000.0f, 0.0f, 2000.0f);
         p.Glide_Legato = (uint8_t)get_bool_val(glide, "legato", p.Glide_Legato);
     }
 
@@ -326,7 +325,7 @@ bool json_to_patch(const char* json, Patch& p) {
         if (dist && cJSON_IsObject(dist)) {
             p.effects_config.distortion.enabled = get_bool_val(dist, "enabled", 0) != 0;
             p.effects_config.distortion.drive   = clampf((float)get_num(dist, "drive", p.effects_config.distortion.drive), 0.0f, 1.0f);
-            p.effects_config.distortion.level   = clampf((float)get_num(dist, "level", p.effects_config.distortion.level), 0.0f, 1.0f);
+            p.effects_config.distortion.level   = clampf((float)get_num(dist, "level", p.effects_config.distortion.level), 0.0f, max_gain_factor());
         }
         cJSON* ch = cJSON_GetObjectItemCaseSensitive(fx, "chorus");
         if (ch && cJSON_IsObject(ch)) {
