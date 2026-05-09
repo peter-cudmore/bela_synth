@@ -6,23 +6,18 @@ use std::sync::atomic::{fence, AtomicBool, Ordering};
 use std::thread;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-include!(concat!(env!("OUT_DIR"), "/protocol_constants.rs"));
+#[allow(dead_code, non_camel_case_types, non_snake_case, non_upper_case_globals)]
+mod shm_abi {
+    include!(concat!(env!("OUT_DIR"), "/shm_abi_bindings.rs"));
+    include!(concat!(env!("OUT_DIR"), "/shm_abi_constants.rs"));
+    include!(concat!(env!("OUT_DIR"), "/messages_constants.rs"));
+}
+
+use shm_abi::*;
 
 static STOP_REQUESTED: AtomicBool = AtomicBool::new(false);
 const OPEN_RETRY_INTERVAL: Duration = Duration::from_secs(1);
 const WRITE_INTERVAL: Duration = Duration::from_secs(10);
-
-#[repr(C)]
-#[derive(Clone, Copy)]
-struct BassSynthBootstrapTextPayload {
-    magic: u32,
-    version: u16,
-    message_length: u16,
-    counter: u64,
-    wall_clock_unix_ns: i64,
-    monotonic_ns: i64,
-    message: [u8; BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY],
-}
 
 struct SharedRegion {
     shm_fd: c_int,
@@ -146,7 +141,7 @@ fn wall_clock_time_ns() -> Result<i64, String> {
 fn build_payload(counter: u64) -> Result<BassSynthBootstrapTextPayload, String> {
     let message_text = format!("hello from rust writer #{counter}");
     let message_bytes = message_text.as_bytes();
-    if message_bytes.len() > BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY {
+    if message_bytes.len() > BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY as usize {
         return Err(format!(
             "message length {} exceeds capacity {}",
             message_bytes.len(),
@@ -154,17 +149,31 @@ fn build_payload(counter: u64) -> Result<BassSynthBootstrapTextPayload, String> 
         ));
     }
 
-    let mut payload = BassSynthBootstrapTextPayload {
-        magic: BASS_SYNTH_SHM_ABI_MAGIC,
-        version: BASS_SYNTH_SHM_ABI_VERSION,
-        message_length: message_bytes.len() as u16,
-        counter,
-        wall_clock_unix_ns: wall_clock_time_ns()?,
-        monotonic_ns: monotonic_time_ns()?,
-        message: [0; BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY],
-    };
-    payload.message[..message_bytes.len()].copy_from_slice(message_bytes);
+    let mut payload: BassSynthBootstrapTextPayload = unsafe { std::mem::zeroed() };
+    payload.header.magic = BASS_SYNTH_SHM_ABI_MAGIC as u32;
+    payload.header.abi_version = BASS_SYNTH_SHM_ABI_VERSION as u16;
+    payload.header.message_length = message_bytes.len() as u16;
+    payload.header.sequence = counter;
+    payload.timestamps.wall_clock_unix_ns = wall_clock_time_ns()?;
+    payload.timestamps.monotonic_ns = monotonic_time_ns()?;
+
+    unsafe {
+        ptr::copy_nonoverlapping(
+            message_bytes.as_ptr(),
+            payload.message.as_mut_ptr().cast::<u8>(),
+            message_bytes.len(),
+        );
+    }
     Ok(payload)
+}
+
+fn payload_message_bytes(payload: &BassSynthBootstrapTextPayload) -> &[u8] {
+    unsafe {
+        std::slice::from_raw_parts(
+            payload.message.as_ptr().cast::<u8>(),
+            payload.header.message_length as usize,
+        )
+    }
 }
 
 fn write_payload(shared_region: &SharedRegion, payload: &BassSynthBootstrapTextPayload) -> Result<(), String> {
@@ -204,10 +213,10 @@ fn run() -> Result<(), String> {
         write_payload(&shared_region, &payload)?;
         println!(
             "Wrote payload counter={} wall_ns={} monotonic_ns={} message={}",
-            payload.counter,
-            payload.wall_clock_unix_ns,
-            payload.monotonic_ns,
-            String::from_utf8_lossy(&payload.message[..payload.message_length as usize])
+            payload.header.sequence,
+            payload.timestamps.wall_clock_unix_ns,
+            payload.timestamps.monotonic_ns,
+            String::from_utf8_lossy(payload_message_bytes(&payload))
         );
         counter = counter.wrapping_add(1);
         sleep_with_stop(WRITE_INTERVAL);
@@ -230,30 +239,60 @@ mod tests {
     use std::ptr::addr_of;
 
     #[test]
-    fn payload_layout_matches_cpp_contract() {
+    fn bootstrap_payload_layout_matches_contract() {
+        assert_eq!(size_of::<BassSynthShmHeader>(), 16);
+        assert_eq!(size_of::<BassSynthShmTimestamps>(), 16);
         assert_eq!(
             size_of::<BassSynthBootstrapTextPayload>(),
-            BASS_SYNTH_BOOTSTRAP_TEXT_PAYLOAD_SIZE
+            BASS_SYNTH_BOOTSTRAP_TEXT_PAYLOAD_SIZE as usize
         );
         assert_eq!(align_of::<BassSynthBootstrapTextPayload>(), 8);
 
         let payload = MaybeUninit::<BassSynthBootstrapTextPayload>::uninit();
         let base = payload.as_ptr() as usize;
         unsafe {
-            assert_eq!(addr_of!((*payload.as_ptr()).magic) as usize - base, 0);
-            assert_eq!(addr_of!((*payload.as_ptr()).version) as usize - base, 4);
-            assert_eq!(addr_of!((*payload.as_ptr()).message_length) as usize - base, 6);
-            assert_eq!(addr_of!((*payload.as_ptr()).counter) as usize - base, 8);
-            assert_eq!(addr_of!((*payload.as_ptr()).wall_clock_unix_ns) as usize - base, 16);
-            assert_eq!(addr_of!((*payload.as_ptr()).monotonic_ns) as usize - base, 24);
+            assert_eq!(addr_of!((*payload.as_ptr()).header) as usize - base, 0);
+            assert_eq!(addr_of!((*payload.as_ptr()).timestamps) as usize - base, 16);
             assert_eq!(addr_of!((*payload.as_ptr()).message) as usize - base, 32);
         }
     }
 
     #[test]
-    fn generated_constants_match_struct_expectations() {
-        assert_eq!(BASS_SYNTH_SHM_ABI_VERSION, 1);
+    fn shared_region_layout_matches_contract() {
+        assert_eq!(size_of::<BassSynthModSlot>(), 8);
+        assert_eq!(size_of::<BassSynthLfoConfig>(), 12);
+        assert_eq!(size_of::<BassSynthEffectsConfig>(), 88);
+        assert_eq!(size_of::<BassSynthPatch>(), 288);
+        assert_eq!(size_of::<BassSynthPatchBank>(), 36868);
+        assert_eq!(size_of::<BassSynthConfig>(), 320);
+        assert_eq!(size_of::<BassSynthSharedRegionHeader>(), 24);
+        assert_eq!(size_of::<BassSynthSharedState>(), 48);
+        assert_eq!(size_of::<BassSynthSharedRegion>(), 37264);
+        assert_eq!(size_of::<BassSynthCommandMessage>(), 32);
+        assert_eq!(size_of::<BassSynthEventMessage>(), 32);
+
+        let region = MaybeUninit::<BassSynthSharedRegion>::uninit();
+        let base = region.as_ptr() as usize;
+        unsafe {
+            assert_eq!(addr_of!((*region.as_ptr()).header) as usize - base, 0);
+            assert_eq!(addr_of!((*region.as_ptr()).state) as usize - base, 24);
+            assert_eq!(addr_of!((*region.as_ptr()).config) as usize - base, 72);
+            assert_eq!(addr_of!((*region.as_ptr()).patch_bank) as usize - base, 392);
+        }
+    }
+
+    #[test]
+    fn generated_constants_match_expected_values() {
+        assert_eq!(BASS_SYNTH_SHM_ABI_VERSION, 2);
+        assert_eq!(BASS_SYNTH_MAX_PATCHES, 128);
         assert_eq!(BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY, 96);
         assert_eq!(BASS_SYNTH_BOOTSTRAP_TEXT_PAYLOAD_SIZE, 128);
+        assert!(BASS_SYNTH_EVENT_PRIORITY_CRITICAL > BASS_SYNTH_EVENT_PRIORITY_NORMAL);
+        assert_eq!(Global, 0);
+        assert_eq!(PatchControl, 16);
+        assert_eq!(LoadPatch, 34);
+        assert_eq!(GLIDE_ALWAYS, 2);
+        assert_eq!(MOD_LFO, 3);
+        assert_eq!(synth_message_id(PatchControl, LoadPatch), 0x2210);
     }
 }

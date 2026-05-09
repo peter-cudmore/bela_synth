@@ -46,37 +46,42 @@
   - There is also an older abandoned attempt in `src/patch_bank.cpp` / `src/patch_bank.h`: commented-out `shm_open`/`mmap` wiring around `PatchBank`, with the live code falling back to `new PatchBank()`.
   - The source-of-truth ABI now lives in `include/shm_abi.h`: it defines the shared magic/version/object names plus explicit `BassSynthShmHeader`, `BassSynthShmTimestamps`, and `BassSynthBootstrapTextPayload` layouts with fixed offsets and size assertions.
   - C++ and Rust bootstrap consumers now read `include/shm_abi.h` directly (or generated constants derived from it), and `src/shm_protocol.h` no longer carries test-only alias names.
-- [ ] Define the shared-memory layout for the full `PatchBank` as the primary editable store used by Rust.
-- [ ] Add explicit versioning, names, alignment, size assertions, and sequence-counter fields for the shared-memory contract.
-- [ ] Add shared-memory state for config, current-slot/result state, and any minimal server-visible status Rust must read directly.
-- [ ] Keep Rust and C++ in sync for `Patch`, `PatchBank`, enums, and message IDs without duplicating fragile hand-written layouts.
-- [ ] Add C++ and Rust ABI/layout tests for every shared struct.
-  - Initial ABI/layout coverage exists now for the bootstrap text-payload contract: `tests/shm_abi_test.cpp` checks the C++ layout and `tools/shm_writer` Rust tests check the Rust-side size/offset contract against the same generated constants.
+- [x] Define the shared-memory layout for the full `PatchBank` as the primary editable store used by Rust.
+- [x] Add explicit versioning, names, alignment, size assertions, and sequence-counter fields for the shared-memory contract.
+- [x] Add shared-memory state for config, current-slot/result state, and any minimal server-visible status Rust must read directly.
+- [x] Keep Rust and C++ in sync for `Patch`, `PatchBank`, enums, and message IDs without duplicating fragile hand-written layouts.
+- [x] Add C++ and Rust ABI/layout tests for every shared struct.
+  - `include/shm_abi.h` now defines canonical C ABI structs for patch/config/bank/shared-state/command/event transport, with fixed names, versions, sizes, and sequence fields.
+  - `tests/shm_abi_test.cpp` now asserts the ABI structs match the live C++ `Patch`, `PatchBank`, and `Config` layouts, while `tools/shm_writer` bindgen-generates Rust struct bindings from the same header and verifies the Rust-side layout contract.
+  - `tools/shm_writer/build.rs` now also scrapes `include/messages.hpp` to generate Rust constants for synth enums and `synth_message_id(section, parameter)`, removing another hand-maintained cross-language copy.
 
 ## 3. Design the IPC topology around the clarified ownership model
-- [ ] Shared memory is the source of truth for the full patch bank and config; write that ownership model down explicitly.
-- [ ] Rust rewrites full patch structs in shared memory; C++ never edits patch contents except to reflect RT/MIDI-originated changes to the current patch.
-- [ ] Rust -> C++ uses a POSIX message queue for commands plus semaphore wakeup for shared-memory state changes.
-- [ ] C++ -> Rust uses a separate POSIX message queue for UI-visible events.
-- [ ] Use a shared-memory global sequence counter plus semaphore wakeup for Rust -> C++ patch/config modification notification.
-- [ ] Define exactly which shared-memory fields Rust updates before incrementing the sequence counter and posting the semaphore.
-- [ ] Define restart/reconnect rules for every object: who creates, who unlinks, and how either side detects stale peers.
+- [x] Shared memory is the source of truth for the full patch bank and config; write that ownership model down explicitly.
+- [x] Rust rewrites full patch structs in shared memory; C++ never edits patch contents except to reflect RT/MIDI-originated changes to the current patch.
+- [x] Rust -> C++ uses a POSIX message queue for commands plus semaphore wakeup for shared-memory state changes.
+- [x] C++ -> Rust uses a separate POSIX message queue for UI-visible events.
+- [x] Use a shared-memory global sequence counter plus semaphore wakeup for Rust -> C++ patch/config modification notification.
+- [x] Define exactly which shared-memory fields Rust updates before incrementing the sequence counter and posting the semaphore.
+- [x] Define restart/reconnect rules for every object: who creates, who unlinks, and how either side detects stale peers.
 
 ## 4. Define the Rust -> C++ command protocol
-- [ ] Define message types for load-slot request, delete-slot request, config/apply requests, and any lifecycle commands still needed.
-- [ ] Keep current-slot authority on the C++ side: Rust requests a slot change; C++ validates, applies, and publishes the resulting current slot.
-- [ ] Make non-current-slot edits passive: if Rust edits a non-current slot in shared memory, C++ does nothing until that slot is later loaded.
-- [ ] Make current-patch edits active: if Rust edits the current slot and signals an update, C++ reloads/applies that patch to the running synth.
-- [ ] Specify how C++ distinguishes "current patch changed" from "only background slots changed" when the shared-memory metadata only exposes a global sequence counter.
-- [ ] Define what happens when a MIDI program change races with Rust edits; current decision: program change wins immediately and Rust must reconcile.
+- [x] Define message types for load-slot request, delete-slot request, config/apply requests, and any lifecycle commands still needed.
+- [x] Keep current-slot authority on the C++ side: Rust requests a slot change; C++ validates, applies, and publishes the resulting current slot.
+- [x] Make non-current-slot edits passive: if Rust edits a non-current slot in shared memory, C++ does nothing until that slot is later loaded.
+- [x] Make current-patch edits active: if Rust edits the current slot and signals an update, C++ reloads/applies that patch to the running synth.
+- [x] Specify how C++ distinguishes "current patch changed" from "only background slots changed" when the shared-memory metadata only exposes a global sequence counter.
+- [x] Define what happens when a MIDI program change races with Rust edits; current decision: program change wins immediately and Rust must reconcile.
 
 ## 5. Define the C++ -> Rust event protocol
-- [ ] Define event types for program/load-slot changes and current-patch parameter changes originating from RT/MIDI activity.
-- [ ] Exclude non-essential traffic from the first cut; current scope is not "all MIDI", only UI-visible state changes.
-- [ ] Guarantee that program/load-slot changes are never dropped.
-- [ ] Allow newest non-critical events to drop when the queue is full.
-- [ ] Reserve queue capacity or use priority lanes so critical program-change events survive overflow.
-- [ ] Define event payloads so the Rust SSE layer can rebuild the current webapp behavior without polling.
+- [x] Define event types for program/load-slot changes and current-patch parameter changes originating from RT/MIDI activity.
+- [x] Exclude non-essential traffic from the first cut; current scope is not "all MIDI", only UI-visible state changes.
+- [x] Guarantee that program/load-slot changes are never dropped.
+- [x] Allow newest non-critical events to drop when the queue is full.
+- [x] Reserve queue capacity or use priority lanes so critical program-change events survive overflow.
+- [x] Define event payloads so the Rust SSE layer can rebuild the current webapp behavior without polling.
+  - `include/shm_abi.h` now documents the ownership model, semaphore/queue topology, restart detection via `owner_epoch`, and the write-order contract for Rust shared-memory updates.
+  - `BassSynthCommandMessage` now defines the first-cut Rust -> C++ control plane (`APPLY_SHARED_STATE`, `LOAD_SLOT`, `DELETE_SLOT`, `SHUTDOWN`) plus flags for patch-bank/config writes and active current-patch application.
+  - `BassSynthEventMessage` now defines the first-cut C++ -> Rust event plane (`CURRENT_SLOT_CHANGED`, `CURRENT_PATCH_CHANGED`) with critical-vs-normal queue priorities so slot changes survive overflow and parameter-only updates remain best-effort.
 
 ## 6. Refactor C++ patch-bank ownership around shared memory
 - [ ] Replace the heap-backed `PatchBankManager` with POSIX shared-memory ownership for the entire patch bank.
