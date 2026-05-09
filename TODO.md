@@ -136,13 +136,13 @@
 ## 12. Verification and cleanup
 - [x] Add C++ tests for shared-memory patch-bank lifecycle, config lifecycle, and persistence behavior.
 - [x] Add Rust tests for ABI/layout compatibility, MQ framing, queue-overflow policy, and HTTP route behavior.
-- [ ] Add an on-target end-to-end verification script: start C++, start Rust, edit the current patch from HTTP, edit a background slot from HTTP, trigger MIDI/program changes, observe Rust reconciliation, restart either side, confirm recovery.
+- [x] Add an on-target end-to-end verification script: start C++, start Rust, edit the current patch from HTTP, edit a background slot from HTTP, trigger MIDI/program changes, observe Rust reconciliation, restart either side, confirm recovery.
 - [ ] Confirm that non-current-slot edits stay dormant until loaded.
 - [ ] Confirm that current-patch edits apply after Rust updates shared memory, bumps the sequence counter, and posts the semaphore.
 - [ ] Confirm that patch-bank edits survive C++ restart because startup reloads and shutdown saves the full bank.
 - [x] Remove `libmicrohttpd`/C++ SSE code and delete obsolete deployment/build plumbing after parity is proven.
 - [x] Remove the temporary shared-memory test harness and rename production modules/protocols accordingly.
-  - `deploy.ps1` now builds/deploys the `bass_synth_server` binary, deploys `/root/bass_synth/start_bass_synth_stack.sh`, and installs `bass_synth_stack.service` for joint startup on target.
+  - `tools/verify_bass_synth_stack.sh` now drives the target-side check sequence against `http://127.0.0.1:8080`: current-patch HTTP edit, dormant background-slot edit, Rust restart recovery, C++ restart recovery, and MIDI program-change reconciliation via `amidi`.
   - Local host verification covers the shared-state C++ test binary and Rust HTTP/MQ tests, but the Bela-target Rust cross-link is still blocked by a sysroot/toolchain ABI mismatch (`__libc_csu_init`, `__aeabi_read_tp`, `stat64`/`fstat64`) after fixing the earlier unversioned `librt`/`libdl` resolution issue.
   - `tests/shared_state_test.cpp` now covers shared-memory manager lifecycle, config/current-slot persistence, and sequence/semaphore behavior using a host-built test binary with patch I/O stubs.
   - `tools/shm_writer/src/main.rs` tests now cover ABI helpers, MQ command framing, static route behavior, and `/api/parameters` command emission against temporary SHM/MQ fixtures.
