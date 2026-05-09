@@ -16,14 +16,14 @@ int main() {
     static_assert(offsetof(BassSynthShmTimestamps, wall_clock_unix_ns) == 0, "timestamps wall offset");
     static_assert(offsetof(BassSynthShmTimestamps, monotonic_ns) == 8, "timestamps monotonic offset");
 
-    static_assert(sizeof(BassSynthTestTextPayload) == 128, "payload size");
-    static_assert(alignof(BassSynthTestTextPayload) == 8, "payload alignment");
-    static_assert(offsetof(BassSynthTestTextPayload, header) == 0, "payload header offset");
-    static_assert(offsetof(BassSynthTestTextPayload, timestamps) == 16, "payload timestamps offset");
-    static_assert(offsetof(BassSynthTestTextPayload, message) == 32, "payload message offset");
+    static_assert(sizeof(BassSynthBootstrapTextPayload) == BASS_SYNTH_BOOTSTRAP_TEXT_PAYLOAD_SIZE, "payload size");
+    static_assert(alignof(BassSynthBootstrapTextPayload) == 8, "payload alignment");
+    static_assert(offsetof(BassSynthBootstrapTextPayload, header) == 0, "payload header offset");
+    static_assert(offsetof(BassSynthBootstrapTextPayload, timestamps) == 16, "payload timestamps offset");
+    static_assert(offsetof(BassSynthBootstrapTextPayload, message) == 32, "payload message offset");
 
     assert(BASS_SYNTH_SHM_ABI_VERSION == 1u);
-    assert(BASS_SYNTH_TEST_MESSAGE_CAPACITY == 96u);
-    assert(BASS_SYNTH_TEST_TEXT_PAYLOAD_SIZE == sizeof(BassSynthTestTextPayload));
+    assert(BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY == 96u);
+    assert(BASS_SYNTH_BOOTSTRAP_TEXT_PAYLOAD_SIZE == sizeof(BassSynthBootstrapTextPayload));
     return 0;
 }

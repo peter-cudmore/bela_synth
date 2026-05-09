@@ -57,16 +57,18 @@ fn main() {
     let header = fs::read_to_string(&header_path).expect("failed to read protocol header");
     let magic = parse_u32(&parse_define(&header, "BASS_SYNTH_SHM_ABI_MAGIC"));
     let version = parse_u16(&parse_define(&header, "BASS_SYNTH_SHM_ABI_VERSION"));
-    let capacity = parse_usize(&parse_define(&header, "BASS_SYNTH_TEST_MESSAGE_CAPACITY"));
-    let object_name = parse_string(&parse_define(&header, "BASS_SYNTH_TEST_SHM_OBJECT_NAME"));
-    let semaphore_name = parse_string(&parse_define(&header, "BASS_SYNTH_TEST_SEMAPHORE_NAME"));
+    let capacity = parse_usize(&parse_define(&header, "BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY"));
+    let object_name = parse_string(&parse_define(&header, "BASS_SYNTH_BOOTSTRAP_SHM_OBJECT_NAME"));
+    let semaphore_name = parse_string(&parse_define(&header, "BASS_SYNTH_BOOTSTRAP_SEMAPHORE_NAME"));
+    let payload_size = parse_usize(&parse_define(&header, "BASS_SYNTH_BOOTSTRAP_TEXT_PAYLOAD_SIZE"));
 
     let generated = format!(
-        "pub const SHM_TEST_PROTOCOL_MAGIC: u32 = {magic:#010x};\n\
-         pub const SHM_TEST_PROTOCOL_VERSION: u16 = {version};\n\
-         pub const SHM_TEST_MESSAGE_CAPACITY: usize = {capacity};\n\
-         pub const SHM_TEST_OBJECT_NAME: &str = {object_name:?};\n\
-         pub const SHM_TEST_SEMAPHORE_NAME: &str = {semaphore_name:?};\n"
+        "pub const BASS_SYNTH_SHM_ABI_MAGIC: u32 = {magic:#010x};\n\
+         pub const BASS_SYNTH_SHM_ABI_VERSION: u16 = {version};\n\
+         pub const BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY: usize = {capacity};\n\
+         pub const BASS_SYNTH_BOOTSTRAP_SHM_OBJECT_NAME: &str = {object_name:?};\n\
+         pub const BASS_SYNTH_BOOTSTRAP_SEMAPHORE_NAME: &str = {semaphore_name:?};\n\
+         pub const BASS_SYNTH_BOOTSTRAP_TEXT_PAYLOAD_SIZE: usize = {payload_size};\n"
     );
 
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("missing OUT_DIR"));

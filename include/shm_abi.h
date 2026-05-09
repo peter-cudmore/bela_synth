@@ -6,10 +6,10 @@
 #define BASS_SYNTH_SHM_ABI_MAGIC UINT32_C(0x42534d48)
 #define BASS_SYNTH_SHM_ABI_VERSION 1u
 
-#define BASS_SYNTH_TEST_MESSAGE_CAPACITY 96u
-#define BASS_SYNTH_TEST_SHM_OBJECT_NAME "/bass_synth_test_shm"
-#define BASS_SYNTH_TEST_SEMAPHORE_NAME "/bass_synth_test_sem"
-#define BASS_SYNTH_TEST_TEXT_PAYLOAD_SIZE 128u
+#define BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY 96u
+#define BASS_SYNTH_BOOTSTRAP_SHM_OBJECT_NAME "/bass_synth_bootstrap_shm"
+#define BASS_SYNTH_BOOTSTRAP_SEMAPHORE_NAME "/bass_synth_bootstrap_sem"
+#define BASS_SYNTH_BOOTSTRAP_TEXT_PAYLOAD_SIZE 128u
 
 #ifdef __cplusplus
 extern "C" {
@@ -27,11 +27,11 @@ struct BassSynthShmTimestamps {
     int64_t monotonic_ns;
 };
 
-struct BassSynthTestTextPayload {
+struct BassSynthBootstrapTextPayload {
     struct BassSynthShmHeader header;
     struct BassSynthShmTimestamps timestamps;
 
-    char message[BASS_SYNTH_TEST_MESSAGE_CAPACITY];
+    char message[BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY];
 };
 
 #ifdef __cplusplus
@@ -44,10 +44,13 @@ static_assert(offsetof(BassSynthShmHeader, sequence) == 8, "BassSynthShmHeader s
 static_assert(sizeof(BassSynthShmTimestamps) == 16, "BassSynthShmTimestamps size changed");
 static_assert(alignof(BassSynthShmTimestamps) == 8, "BassSynthShmTimestamps alignment changed");
 
-static_assert(sizeof(BassSynthTestTextPayload) == 128, "BassSynthTestTextPayload size changed");
-static_assert(alignof(BassSynthTestTextPayload) == 8, "BassSynthTestTextPayload alignment changed");
-static_assert(offsetof(BassSynthTestTextPayload, header) == 0, "BassSynthTestTextPayload header offset changed");
-static_assert(offsetof(BassSynthTestTextPayload, timestamps) == 16, "BassSynthTestTextPayload timestamp offset changed");
-
-static_assert(offsetof(BassSynthTestTextPayload, message) == 32, "BassSynthTestTextPayload message offset changed");
+static_assert(sizeof(BassSynthBootstrapTextPayload) == BASS_SYNTH_BOOTSTRAP_TEXT_PAYLOAD_SIZE,
+              "BassSynthBootstrapTextPayload size changed");
+static_assert(alignof(BassSynthBootstrapTextPayload) == 8, "BassSynthBootstrapTextPayload alignment changed");
+static_assert(offsetof(BassSynthBootstrapTextPayload, header) == 0,
+              "BassSynthBootstrapTextPayload header offset changed");
+static_assert(offsetof(BassSynthBootstrapTextPayload, timestamps) == 16,
+              "BassSynthBootstrapTextPayload timestamp offset changed");
+static_assert(offsetof(BassSynthBootstrapTextPayload, message) == 32,
+              "BassSynthBootstrapTextPayload message offset changed");
 #endif

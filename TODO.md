@@ -40,12 +40,12 @@
   - Rust reads canonical UI state from shared memory, sends control intents to C++ over IPC, and rebuilds the existing HTTP/SSE contract without C++ directly serving sockets to browsers.
 
 ## 2. Extract the shared-memory ABI for production state
-- [ ] Replace the test-only SHM protocol with a production C ABI header/module.
+- [x] Replace the test-only SHM protocol with a production C ABI header/module.
   - Existing test-only SHM stack lives in `src/shm_protocol.h` (single 128-byte `ShmTestPayload` record), `src/shm_test.cpp`/`src/shm_test.h` (C++ owner/reader behind `TEST_SHM`), and `tools/shm_writer` (Rust writer that codegens constants from the header).
   - Build/runtime cutover is currently compile-time, not production-grade: `main.cpp` swaps `server.cpp` for `shm_test.cpp` under `TEST_SHM`, and `CMakeLists.txt` selects the alternate runtime source the same way.
   - There is also an older abandoned attempt in `src/patch_bank.cpp` / `src/patch_bank.h`: commented-out `shm_open`/`mmap` wiring around `PatchBank`, with the live code falling back to `new PatchBank()`.
-  - Started the cutover by creating `include/shm_abi.h` as the new source-of-truth ABI header: it defines the shared magic/version/object names plus explicit `BassSynthShmHeader`, `BassSynthShmTimestamps`, and `BassSynthTestTextPayload` layouts with fixed offsets and size assertions.
-  - `src/shm_protocol.h` is now only a compatibility shim for the old test harness names, and `tools/shm_writer/build.rs` now reads `include/shm_abi.h` directly instead of scraping the test-only header.
+  - The source-of-truth ABI now lives in `include/shm_abi.h`: it defines the shared magic/version/object names plus explicit `BassSynthShmHeader`, `BassSynthShmTimestamps`, and `BassSynthBootstrapTextPayload` layouts with fixed offsets and size assertions.
+  - C++ and Rust bootstrap consumers now read `include/shm_abi.h` directly (or generated constants derived from it), and `src/shm_protocol.h` no longer carries test-only alias names.
 - [ ] Define the shared-memory layout for the full `PatchBank` as the primary editable store used by Rust.
 - [ ] Add explicit versioning, names, alignment, size assertions, and sequence-counter fields for the shared-memory contract.
 - [ ] Add shared-memory state for config, current-slot/result state, and any minimal server-visible status Rust must read directly.

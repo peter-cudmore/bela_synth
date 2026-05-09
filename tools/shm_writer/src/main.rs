@@ -14,26 +14,29 @@ const WRITE_INTERVAL: Duration = Duration::from_secs(10);
 
 #[repr(C)]
 #[derive(Clone, Copy)]
-struct ShmTestPayload {
+struct BassSynthBootstrapTextPayload {
     magic: u32,
     version: u16,
     message_length: u16,
     counter: u64,
     wall_clock_unix_ns: i64,
     monotonic_ns: i64,
-    message: [u8; SHM_TEST_MESSAGE_CAPACITY],
+    message: [u8; BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY],
 }
 
 struct SharedRegion {
     shm_fd: c_int,
     semaphore: *mut libc::sem_t,
-    mapped_payload: *mut ShmTestPayload,
+    mapped_payload: *mut BassSynthBootstrapTextPayload,
 }
 
 impl Drop for SharedRegion {
     fn drop(&mut self) {
         unsafe {
-            libc::munmap(self.mapped_payload.cast::<c_void>(), size_of::<ShmTestPayload>());
+            libc::munmap(
+                self.mapped_payload.cast::<c_void>(),
+                size_of::<BassSynthBootstrapTextPayload>(),
+            );
             libc::close(self.shm_fd);
             libc::sem_close(self.semaphore);
         }
@@ -67,8 +70,8 @@ fn make_c_string(value: &str) -> Result<CString, String> {
 }
 
 fn open_shared_region() -> Result<SharedRegion, String> {
-    let shm_name = make_c_string(SHM_TEST_OBJECT_NAME)?;
-    let semaphore_name = make_c_string(SHM_TEST_SEMAPHORE_NAME)?;
+    let shm_name = make_c_string(BASS_SYNTH_BOOTSTRAP_SHM_OBJECT_NAME)?;
+    let semaphore_name = make_c_string(BASS_SYNTH_BOOTSTRAP_SEMAPHORE_NAME)?;
 
     unsafe {
         let shm_fd = libc::shm_open(shm_name.as_ptr(), libc::O_RDWR, 0);
@@ -85,7 +88,7 @@ fn open_shared_region() -> Result<SharedRegion, String> {
 
         let mapping = libc::mmap(
             ptr::null_mut(),
-            size_of::<ShmTestPayload>(),
+            size_of::<BassSynthBootstrapTextPayload>(),
             libc::PROT_READ | libc::PROT_WRITE,
             libc::MAP_SHARED,
             shm_fd,
@@ -101,7 +104,7 @@ fn open_shared_region() -> Result<SharedRegion, String> {
         Ok(SharedRegion {
             shm_fd,
             semaphore,
-            mapped_payload: mapping.cast::<ShmTestPayload>(),
+            mapped_payload: mapping.cast::<BassSynthBootstrapTextPayload>(),
         })
     }
 }
@@ -112,9 +115,9 @@ fn open_shared_region_with_retry() -> Result<SharedRegion, String> {
             Ok(region) => return Ok(region),
             Err(error) => {
                 if STOP_REQUESTED.load(Ordering::Relaxed) {
-                    return Err("stop requested while waiting for shared-memory test objects".to_string());
+                    return Err("stop requested while waiting for shared-memory bootstrap objects".to_string());
                 }
-                eprintln!("Waiting for shared-memory test objects: {error}");
+                eprintln!("Waiting for shared-memory bootstrap objects: {error}");
                 thread::sleep(OPEN_RETRY_INTERVAL);
             }
         }
@@ -140,31 +143,31 @@ fn wall_clock_time_ns() -> Result<i64, String> {
     i64::try_from(duration.as_nanos()).map_err(|_| "wall-clock timestamp overflowed i64".to_string())
 }
 
-fn build_payload(counter: u64) -> Result<ShmTestPayload, String> {
+fn build_payload(counter: u64) -> Result<BassSynthBootstrapTextPayload, String> {
     let message_text = format!("hello from rust writer #{counter}");
     let message_bytes = message_text.as_bytes();
-    if message_bytes.len() > SHM_TEST_MESSAGE_CAPACITY {
+    if message_bytes.len() > BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY {
         return Err(format!(
             "message length {} exceeds capacity {}",
             message_bytes.len(),
-            SHM_TEST_MESSAGE_CAPACITY
+            BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY
         ));
     }
 
-    let mut payload = ShmTestPayload {
-        magic: SHM_TEST_PROTOCOL_MAGIC,
-        version: SHM_TEST_PROTOCOL_VERSION,
+    let mut payload = BassSynthBootstrapTextPayload {
+        magic: BASS_SYNTH_SHM_ABI_MAGIC,
+        version: BASS_SYNTH_SHM_ABI_VERSION,
         message_length: message_bytes.len() as u16,
         counter,
         wall_clock_unix_ns: wall_clock_time_ns()?,
         monotonic_ns: monotonic_time_ns()?,
-        message: [0; SHM_TEST_MESSAGE_CAPACITY],
+        message: [0; BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY],
     };
     payload.message[..message_bytes.len()].copy_from_slice(message_bytes);
     Ok(payload)
 }
 
-fn write_payload(shared_region: &SharedRegion, payload: &ShmTestPayload) -> Result<(), String> {
+fn write_payload(shared_region: &SharedRegion, payload: &BassSynthBootstrapTextPayload) -> Result<(), String> {
     unsafe {
         ptr::write(shared_region.mapped_payload, *payload);
         fence(Ordering::Release);
@@ -192,7 +195,7 @@ fn run() -> Result<(), String> {
     let shared_region = open_shared_region_with_retry()?;
     eprintln!(
         "Writing shared-memory payloads to {} via {}",
-        SHM_TEST_OBJECT_NAME, SHM_TEST_SEMAPHORE_NAME
+        BASS_SYNTH_BOOTSTRAP_SHM_OBJECT_NAME, BASS_SYNTH_BOOTSTRAP_SEMAPHORE_NAME
     );
 
     let mut counter = 0_u64;
@@ -226,14 +229,15 @@ mod tests {
     use std::mem::{align_of, size_of, MaybeUninit};
     use std::ptr::addr_of;
 
-    const PAYLOAD_SIZE: usize = 128;
-
     #[test]
     fn payload_layout_matches_cpp_contract() {
-        assert_eq!(size_of::<ShmTestPayload>(), PAYLOAD_SIZE);
-        assert_eq!(align_of::<ShmTestPayload>(), 8);
+        assert_eq!(
+            size_of::<BassSynthBootstrapTextPayload>(),
+            BASS_SYNTH_BOOTSTRAP_TEXT_PAYLOAD_SIZE
+        );
+        assert_eq!(align_of::<BassSynthBootstrapTextPayload>(), 8);
 
-        let payload = MaybeUninit::<ShmTestPayload>::uninit();
+        let payload = MaybeUninit::<BassSynthBootstrapTextPayload>::uninit();
         let base = payload.as_ptr() as usize;
         unsafe {
             assert_eq!(addr_of!((*payload.as_ptr()).magic) as usize - base, 0);
@@ -248,7 +252,8 @@ mod tests {
 
     #[test]
     fn generated_constants_match_struct_expectations() {
-        assert_eq!(SHM_TEST_PROTOCOL_VERSION, 1);
-        assert_eq!(SHM_TEST_MESSAGE_CAPACITY, 96);
+        assert_eq!(BASS_SYNTH_SHM_ABI_VERSION, 1);
+        assert_eq!(BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY, 96);
+        assert_eq!(BASS_SYNTH_BOOTSTRAP_TEXT_PAYLOAD_SIZE, 128);
     }
 }

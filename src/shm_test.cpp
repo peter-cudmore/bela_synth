@@ -1,6 +1,6 @@
 #include "shm_test.h"
 
-#include "shm_protocol.h"
+#include "../include/shm_abi.h"
 
 #include <atomic>
 #include <cerrno>
@@ -22,16 +22,15 @@ namespace {
 struct ShmRuntime {
     int shm_fd = -1;
     sem_t* semaphore = SEM_FAILED;
-    ShmTestPayload* mapped_payload = nullptr;
+    BassSynthBootstrapTextPayload* mapped_payload = nullptr;
     std::atomic<bool> stop_requested{false};
 };
 
 ShmRuntime s_runtime;
 
-
 void cleanup_runtime() {
     if (s_runtime.mapped_payload != nullptr) {
-        munmap(s_runtime.mapped_payload, sizeof(ShmTestPayload));
+        munmap(s_runtime.mapped_payload, sizeof(BassSynthBootstrapTextPayload));
         s_runtime.mapped_payload = nullptr;
     }
     if (s_runtime.shm_fd >= 0) {
@@ -42,20 +41,22 @@ void cleanup_runtime() {
         __real_sem_close(s_runtime.semaphore);
         s_runtime.semaphore = SEM_FAILED;
     }
-    shm_unlink(SHM_TEST_OBJECT_NAME);
-    __real_sem_unlink(SHM_TEST_SEMAPHORE_NAME);
+    shm_unlink(BASS_SYNTH_BOOTSTRAP_SHM_OBJECT_NAME);
+    __real_sem_unlink(BASS_SYNTH_BOOTSTRAP_SEMAPHORE_NAME);
 }
 
-bool validate_payload(const ShmTestPayload& payload) {
-    if (payload.header.magic != SHM_TEST_PROTOCOL_MAGIC) {
+bool validate_payload(const BassSynthBootstrapTextPayload& payload) {
+    if (payload.header.magic != BASS_SYNTH_SHM_ABI_MAGIC) {
         std::fprintf(stderr, "Ignoring payload with invalid magic 0x%08x\n", payload.header.magic);
         return false;
     }
-    if (payload.header.abi_version != SHM_TEST_PROTOCOL_VERSION) {
-        std::fprintf(stderr, "Ignoring payload with unsupported version %u\n", static_cast<unsigned>(payload.header.abi_version));
+    if (payload.header.abi_version != BASS_SYNTH_SHM_ABI_VERSION) {
+        std::fprintf(stderr,
+                     "Ignoring payload with unsupported version %u\n",
+                     static_cast<unsigned>(payload.header.abi_version));
         return false;
     }
-    if (payload.header.message_length > SHM_TEST_MESSAGE_CAPACITY) {
+    if (payload.header.message_length > BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY) {
         std::fprintf(stderr,
                      "Ignoring payload with invalid message length %u\n",
                      static_cast<unsigned>(payload.header.message_length));
@@ -83,23 +84,23 @@ bool wait_for_notification() {
 void shm_init(AppContext*) {
     s_runtime.stop_requested.store(false);
 
-    shm_unlink(SHM_TEST_OBJECT_NAME);
-    __real_sem_unlink(SHM_TEST_SEMAPHORE_NAME);
+    shm_unlink(BASS_SYNTH_BOOTSTRAP_SHM_OBJECT_NAME);
+    __real_sem_unlink(BASS_SYNTH_BOOTSTRAP_SEMAPHORE_NAME);
 
-    s_runtime.shm_fd = shm_open(SHM_TEST_OBJECT_NAME, O_CREAT | O_EXCL | O_RDWR, 0600);
+    s_runtime.shm_fd = shm_open(BASS_SYNTH_BOOTSTRAP_SHM_OBJECT_NAME, O_CREAT | O_EXCL | O_RDWR, 0600);
     if (s_runtime.shm_fd < 0) {
         std::perror("shm_open");
         return;
     }
 
-    if (ftruncate(s_runtime.shm_fd, sizeof(ShmTestPayload)) != 0) {
+    if (ftruncate(s_runtime.shm_fd, sizeof(BassSynthBootstrapTextPayload)) != 0) {
         std::perror("ftruncate");
         cleanup_runtime();
         return;
     }
 
     void* mapping = mmap(nullptr,
-                         sizeof(ShmTestPayload),
+                         sizeof(BassSynthBootstrapTextPayload),
                          PROT_READ | PROT_WRITE,
                          MAP_SHARED,
                          s_runtime.shm_fd,
@@ -109,10 +110,10 @@ void shm_init(AppContext*) {
         cleanup_runtime();
         return;
     }
-    s_runtime.mapped_payload = static_cast<ShmTestPayload*>(mapping);
-    std::memset(s_runtime.mapped_payload, 0, sizeof(ShmTestPayload));
+    s_runtime.mapped_payload = static_cast<BassSynthBootstrapTextPayload*>(mapping);
+    std::memset(s_runtime.mapped_payload, 0, sizeof(BassSynthBootstrapTextPayload));
 
-    s_runtime.semaphore = __real_sem_open(SHM_TEST_SEMAPHORE_NAME, O_CREAT | O_EXCL, 0600, 0);
+    s_runtime.semaphore = __real_sem_open(BASS_SYNTH_BOOTSTRAP_SEMAPHORE_NAME, O_CREAT | O_EXCL, 0600, 0);
     if (s_runtime.semaphore == SEM_FAILED) {
         std::perror("sem_open");
         cleanup_runtime();
@@ -120,10 +121,10 @@ void shm_init(AppContext*) {
     }
 
     std::fprintf(stdout,
-                 "Shared-memory test ready: shm=%s semaphore=%s payload_bytes=%zu\n",
-                 SHM_TEST_OBJECT_NAME,
-                 SHM_TEST_SEMAPHORE_NAME,
-                 sizeof(ShmTestPayload));
+                 "Shared-memory bootstrap ready: shm=%s semaphore=%s payload_bytes=%zu\n",
+                 BASS_SYNTH_BOOTSTRAP_SHM_OBJECT_NAME,
+                 BASS_SYNTH_BOOTSTRAP_SEMAPHORE_NAME,
+                 sizeof(BassSynthBootstrapTextPayload));
 }
 
 void stop_server() {
@@ -135,7 +136,7 @@ void stop_server() {
 
 void run_shm(AppContext*) {
     if (s_runtime.mapped_payload == nullptr || s_runtime.semaphore == SEM_FAILED) {
-        std::fprintf(stderr, "Shared-memory test not initialized\n");
+        std::fprintf(stderr, "Shared-memory bootstrap not initialized\n");
         cleanup_runtime();
         return;
     }
@@ -149,7 +150,7 @@ void run_shm(AppContext*) {
         }
 
         std::atomic_thread_fence(std::memory_order_acquire);
-        ShmTestPayload payload{};
+        BassSynthBootstrapTextPayload payload{};
         std::memcpy(&payload, s_runtime.mapped_payload, sizeof(payload));
         if (!validate_payload(payload)) {
             continue;
