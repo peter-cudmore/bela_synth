@@ -130,7 +130,7 @@ impl Ipc {
         })
     }
 
-    fn update_patch_slot(&self, slot: u32, body: &Value) -> Result<BassSynthPatch, IpcError> {
+    fn update_patch_slot(&self, slot: u32, body: &Value) -> Result<bool, IpcError> {
         self.with_region(true, |region| {
             if slot >= BASS_SYNTH_MAX_PATCHES as u32 {
                 return Err(IpcError::InvalidState("invalid slot"));
@@ -139,11 +139,12 @@ impl Ipc {
             let patch = &mut region.patch_bank.patches[slot as usize];
             apply_patch_value(patch, body);
             region.state.patch_bank_sequence = region.state.patch_bank_sequence.wrapping_add(1);
-            if slot == current_slot {
+            let is_current_slot = slot == current_slot;
+            if is_current_slot {
                 region.state.current_patch_sequence = region.state.current_patch_sequence.wrapping_add(1);
             }
             region.state.last_command_status = BASS_SYNTH_COMMAND_STATUS_OK as i16;
-            Ok(*patch)
+            Ok(is_current_slot)
         })
     }
 
@@ -526,13 +527,18 @@ async fn handle_api_request(state: AppState, method: Method, path: &str, body: B
                     Err(()) => return json_error(StatusCode::BAD_REQUEST, "invalid json"),
                 };
                 match state.ipc.update_patch_slot(slot, &value) {
-                    Ok(_) => {
+                    Ok(is_current_slot) => {
                         if state.ipc.post_state_signal().is_err() {
                             return empty_response(StatusCode::INTERNAL_SERVER_ERROR, true);
                         }
+                        let flags = if is_current_slot {
+                            (BASS_SYNTH_COMMAND_FLAG_PATCH_BANK_UPDATED | BASS_SYNTH_COMMAND_FLAG_CURRENT_PATCH_ACTIVE) as u16
+                        } else {
+                            BASS_SYNTH_COMMAND_FLAG_PATCH_BANK_UPDATED as u16
+                        };
                         if state
                             .ipc
-                            .send_command(BASS_SYNTH_COMMAND_LOAD_SLOT as u16, 0, slot)
+                            .send_command(BASS_SYNTH_COMMAND_APPLY_SHARED_STATE as u16, flags, slot)
                             .is_err()
                         {
                             return empty_response(StatusCode::INTERNAL_SERVER_ERROR, true);
@@ -1426,6 +1432,36 @@ mod tests {
 
         let snapshot = Ipc::new().snapshot().unwrap();
         assert!((snapshot.patch_bank.patches[0].amp_gain - 0.5).abs() < f32::EPSILON);
+    }
+
+    #[tokio::test]
+    async fn patch_slot_put_keeps_background_slot_dormant() {
+        let _guard = test_guard();
+        let env = TestEnv::new();
+        let response = env
+            .app()
+            .oneshot(
+                Request::builder()
+                    .uri("/api/patches/1")
+                    .method(Method::PUT)
+                    .header(CONTENT_TYPE, "application/json")
+                    .body(Body::from(r#"{"name":"Background","amp":{"level":0.25}}"#))
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let command = env.recv_command();
+        assert_eq!(command.command_type as u64, BASS_SYNTH_COMMAND_APPLY_SHARED_STATE);
+        assert_eq!(command.flags as u64, BASS_SYNTH_COMMAND_FLAG_PATCH_BANK_UPDATED);
+        assert_eq!(command.slot, 1);
+
+        let snapshot = Ipc::new().snapshot().unwrap();
+        assert_eq!(snapshot.state.current_slot, 0);
+        assert_eq!(snapshot.state.current_patch_sequence, 0);
+        assert_eq!(read_c_string(&snapshot.patch_bank.patches[1].name), "Background");
+        assert!((snapshot.patch_bank.patches[1].amp_gain - 0.25).abs() < f32::EPSILON);
     }
 
     #[test]

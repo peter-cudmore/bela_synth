@@ -14,6 +14,7 @@
 #include <mqueue.h>
 #include <time.h>
 #include <unistd.h>
+#include "posix_ipc.h"
 
 namespace {
 
@@ -33,15 +34,15 @@ constexpr uint16_t message_id(Section section, ParameterType parameter) {
 
 void close_queues() {
     if (s_command_queue != static_cast<mqd_t>(-1)) {
-        mq_close(s_command_queue);
+        posix_ipc::mq_close(s_command_queue);
         s_command_queue = static_cast<mqd_t>(-1);
     }
     if (s_event_queue != static_cast<mqd_t>(-1)) {
-        mq_close(s_event_queue);
+        posix_ipc::mq_close(s_event_queue);
         s_event_queue = static_cast<mqd_t>(-1);
     }
-    mq_unlink(BASS_SYNTH_COMMAND_QUEUE_NAME);
-    mq_unlink(BASS_SYNTH_EVENT_QUEUE_NAME);
+    posix_ipc::mq_unlink(BASS_SYNTH_COMMAND_QUEUE_NAME);
+    posix_ipc::mq_unlink(BASS_SYNTH_EVENT_QUEUE_NAME);
 }
 
 bool open_queues() {
@@ -57,14 +58,14 @@ bool open_queues() {
     event_attr.mq_maxmsg = 128;
     event_attr.mq_msgsize = sizeof(BassSynthEventMessage);
 
-    s_command_queue = mq_open(BASS_SYNTH_COMMAND_QUEUE_NAME, O_CREAT | O_RDWR | O_NONBLOCK, 0600, &command_attr);
+    s_command_queue = posix_ipc::mq_open(BASS_SYNTH_COMMAND_QUEUE_NAME, O_CREAT | O_RDWR | O_NONBLOCK, 0600, &command_attr);
     if (s_command_queue == static_cast<mqd_t>(-1)) {
         std::perror("mq_open command");
         close_queues();
         return false;
     }
 
-    s_event_queue = mq_open(BASS_SYNTH_EVENT_QUEUE_NAME, O_CREAT | O_RDWR | O_NONBLOCK, 0600, &event_attr);
+    s_event_queue = posix_ipc::mq_open(BASS_SYNTH_EVENT_QUEUE_NAME, O_CREAT | O_RDWR | O_NONBLOCK, 0600, &event_attr);
     if (s_event_queue == static_cast<mqd_t>(-1)) {
         std::perror("mq_open event");
         close_queues();
@@ -178,7 +179,7 @@ bool publish_event(uint16_t event_type,
     }
 
     mq_attr attr{};
-    if (mq_getattr(s_event_queue, &attr) != 0) {
+    if (posix_ipc::mq_getattr(s_event_queue, &attr) != 0) {
         std::perror("mq_getattr event");
         return false;
     }
@@ -196,10 +197,10 @@ bool publish_event(uint16_t event_type,
     event.patch_bank_sequence = patch_bank_sequence;
     event.current_patch_sequence = current_patch_sequence;
 
-    if (mq_send(s_event_queue,
-                reinterpret_cast<const char*>(&event),
-                sizeof(event),
-                priority) == 0) {
+    if (posix_ipc::mq_send(s_event_queue,
+                           reinterpret_cast<const char*>(&event),
+                           sizeof(event),
+                           priority) == 0) {
         return true;
     }
 
@@ -280,6 +281,11 @@ void apply_shared_state_command(const BassSynthCommandMessage& command) {
                 if ((command.flags & BASS_SYNTH_COMMAND_FLAG_CURRENT_PATCH_ACTIVE) != 0) {
                     send_patch_load(s_ctx, s_ctx->current_patch_id);
                     state.applied_patch_sequence = state.patch_bank_sequence;
+                    publish_event(BASS_SYNTH_EVENT_CURRENT_PATCH_CHANGED,
+                                  s_ctx->current_patch_id,
+                                  state.patch_bank_sequence,
+                                  state.current_patch_sequence,
+                                  BASS_SYNTH_EVENT_PRIORITY_NORMAL);
                 }
             }
             break;
@@ -334,10 +340,10 @@ bool drain_commands() {
     bool drained_any = false;
     while (true) {
         BassSynthCommandMessage command{};
-        const ssize_t n = mq_receive(s_command_queue,
-                                     reinterpret_cast<char*>(&command),
-                                     sizeof(command),
-                                     nullptr);
+        const ssize_t n = posix_ipc::mq_receive(s_command_queue,
+                                                reinterpret_cast<char*>(&command),
+                                                sizeof(command),
+                                                nullptr);
         if (n < 0) {
             if (errno == EAGAIN) {
                 return drained_any;
@@ -355,7 +361,7 @@ bool drain_commands() {
 
 bool drain_state_notifications() {
     bool drained_any = false;
-    while (sem_trywait(s_ctx->patch_bank_manager.state_semaphore) == 0) {
+    while (posix_ipc::sem_trywait(s_ctx->patch_bank_manager.state_semaphore) == 0) {
         drained_any = true;
         reconcile_shared_sequences();
     }

@@ -8,13 +8,15 @@
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include <sys/syscall.h>
+#include "posix_ipc.h"
 #include <time.h>
 
 namespace {
 
 uint64_t monotonic_epoch_ns() {
     timespec ts{};
-    if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) {
+    if (syscall(SYS_clock_gettime, CLOCK_MONOTONIC, &ts) != 0) {
         return 1;
     }
     return static_cast<uint64_t>(ts.tv_sec) * 1000000000ull + static_cast<uint64_t>(ts.tv_nsec);
@@ -38,10 +40,10 @@ bool remove_patch_file(uint8_t slot, const char* patches_dir) {
 int PatchBankManager::init() {
     cleanup();
 
-    shm_unlink(BASS_SYNTH_STATE_SHM_OBJECT_NAME);
-    sem_unlink(BASS_SYNTH_STATE_SEMAPHORE_NAME);
+    posix_ipc::shm_unlink(BASS_SYNTH_STATE_SHM_OBJECT_NAME);
+    posix_ipc::sem_unlink(BASS_SYNTH_STATE_SEMAPHORE_NAME);
 
-    shared_memory_fd = shm_open(BASS_SYNTH_STATE_SHM_OBJECT_NAME, O_CREAT | O_EXCL | O_RDWR, 0600);
+    shared_memory_fd = posix_ipc::shm_open(BASS_SYNTH_STATE_SHM_OBJECT_NAME, O_CREAT | O_EXCL | O_RDWR, 0600);
     if (shared_memory_fd < 0) {
         std::perror("shm_open");
         return -1;
@@ -53,12 +55,12 @@ int PatchBankManager::init() {
         return -1;
     }
 
-    void* mapping = mmap(nullptr,
-                         sizeof(BassSynthSharedRegion),
-                         PROT_READ | PROT_WRITE,
-                         MAP_SHARED,
-                         shared_memory_fd,
-                         0);
+    void* mapping = posix_ipc::mmap(nullptr,
+                                    sizeof(BassSynthSharedRegion),
+                                    PROT_READ | PROT_WRITE,
+                                    MAP_SHARED,
+                                    shared_memory_fd,
+                                    0);
     if (mapping == MAP_FAILED) {
         std::perror("mmap");
         cleanup();
@@ -66,7 +68,7 @@ int PatchBankManager::init() {
     }
 
     shared_region = static_cast<BassSynthSharedRegion*>(mapping);
-    state_semaphore = sem_open(BASS_SYNTH_STATE_SEMAPHORE_NAME, O_CREAT | O_EXCL, 0600, 0);
+    state_semaphore = posix_ipc::sem_open(BASS_SYNTH_STATE_SEMAPHORE_NAME, O_CREAT | O_EXCL, 0600, 0);
     if (state_semaphore == SEM_FAILED) {
         std::perror("sem_open");
         cleanup();
@@ -160,26 +162,26 @@ uint64_t PatchBankManager::next_config_sequence() {
 }
 
 bool PatchBankManager::notify_state_change() const {
-    return state_semaphore != SEM_FAILED && sem_post(state_semaphore) == 0;
+    return state_semaphore != SEM_FAILED && posix_ipc::sem_post(state_semaphore) == 0;
 }
 
 void PatchBankManager::cleanup() {
     if (state_semaphore != SEM_FAILED) {
-        sem_close(state_semaphore);
+        posix_ipc::sem_close(state_semaphore);
         state_semaphore = SEM_FAILED;
     }
     if (shared_region != nullptr) {
-        munmap(shared_region, sizeof(BassSynthSharedRegion));
+        posix_ipc::munmap(shared_region, sizeof(BassSynthSharedRegion));
         shared_region = nullptr;
     }
     if (shared_memory_fd >= 0) {
-        close(shared_memory_fd);
+        posix_ipc::close(shared_memory_fd);
         shared_memory_fd = -1;
     }
     bank = nullptr;
 
-    shm_unlink(BASS_SYNTH_STATE_SHM_OBJECT_NAME);
-    sem_unlink(BASS_SYNTH_STATE_SEMAPHORE_NAME);
+    posix_ipc::shm_unlink(BASS_SYNTH_STATE_SHM_OBJECT_NAME);
+    posix_ipc::sem_unlink(BASS_SYNTH_STATE_SEMAPHORE_NAME);
 }
 
 void PatchBankManager::initialize_region() {

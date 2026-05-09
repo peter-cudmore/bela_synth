@@ -23,6 +23,7 @@ add_executable(bass_synth
         src/patch.cpp
         src/patch_bank.cpp
         src/patch_json.cpp
+        src/posix_ipc.cpp
         src/midi_io.cpp
         external/cjson/cJSON.c
 )
@@ -33,10 +34,17 @@ target_include_directories(bass_synth
         external/cjson
         external/include
 )
+
 set(INCLUDE_DIRECTORIES
         ${SYSROOT}/usr/include
         ${SYSROOT}/root/Bela/include
         ${SYSROOT}/root/Bela
+)
+
+link_directories(
+    ${CMAKE_SOURCE_DIR}/tools/shm_writer/link_shims
+    ${SYSROOT}/usr/xenomai/lib
+    ${BELA_ROOT}/lib
 )
 
 
@@ -54,6 +62,7 @@ target_link_libraries(bass_synth
         belaextra
         mathneon
         rt
+        ${CMAKE_SOURCE_DIR}/tools/shm_writer/link_shims/libdl.so
 )
 
 
@@ -130,6 +139,7 @@ add_executable(shared_state_test
         tests/shared_state_test.cpp
         src/patch_bank.cpp
         src/config.cpp
+        src/posix_ipc.cpp
         external/cjson/cJSON.c
         )
 
@@ -142,6 +152,7 @@ target_include_directories(shared_state_test
 
 target_link_libraries(shared_state_test
         rt
+        ${CMAKE_SOURCE_DIR}/tools/shm_writer/link_shims/libdl.so
         )
 
 add_test(NAME shared_state_test COMMAND shared_state_test)
