@@ -23,10 +23,7 @@ int main() {
     static_assert(offsetof(BassSynthShmTimestamps, wall_clock_unix_ns) == 0, "timestamps wall offset");
     static_assert(offsetof(BassSynthShmTimestamps, monotonic_ns) == 8, "timestamps monotonic offset");
 
-    static_assert(sizeof(BassSynthBootstrapTextPayload) == BASS_SYNTH_BOOTSTRAP_TEXT_PAYLOAD_SIZE, "bootstrap payload size");
-    static_assert(offsetof(BassSynthBootstrapTextPayload, header) == 0, "bootstrap header offset");
-    static_assert(offsetof(BassSynthBootstrapTextPayload, timestamps) == 16, "bootstrap timestamps offset");
-    static_assert(offsetof(BassSynthBootstrapTextPayload, message) == 32, "bootstrap message offset");
+
 
     static_assert(sizeof(BassSynthModSlot) == sizeof(ModSlot), "mod slot size");
     static_assert(alignof(BassSynthModSlot) == alignof(ModSlot), "mod slot alignment");
@@ -154,7 +151,7 @@ int main() {
 
     assert(BASS_SYNTH_SHM_ABI_VERSION == 2u);
     assert(BASS_SYNTH_MAX_PATCHES == MAX_PATCHES);
-    assert(BASS_SYNTH_BOOTSTRAP_TEXT_PAYLOAD_SIZE == sizeof(BassSynthBootstrapTextPayload));
+
     assert(BASS_SYNTH_EVENT_PRIORITY_CRITICAL > BASS_SYNTH_EVENT_PRIORITY_NORMAL);
     return 0;
 }

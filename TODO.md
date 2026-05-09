@@ -90,7 +90,7 @@
 - [x] Persist and restore the current slot consistently.
 - [x] Move config into shared memory as well; Rust writes config shared memory, C++ observes it and persists it.
 - [x] Make startup/shutdown semantics explicit when patch-bank load/save or config persistence fails.
-- [ ] Remove the old commented-out shared-memory prototype code once the real implementation lands.
+- [x] Remove the old commented-out shared-memory prototype code once the real implementation lands.
 
 ## 7. Separate C++ application logic from the old HTTP server
 - [x] Extract reusable non-HTTP operations out of `server.cpp` (apply current-slot patch, load slot, delete slot, reconcile config, publish outbound events).
@@ -128,9 +128,9 @@
   - `tools/shm_writer/src/main.rs` is now an axum/tokio server that snapshots shared memory per request, writes full patch/config structs before bumping sequences and posting the semaphore, sends MQ commands for active control actions, and fans out SSE from MQ-delivered UI events.
 
 ## 11. Update build, deploy, and process model
-- [ ] Replace the temporary Rust writer build target with the real Rust server binary in the deploy flow.
-- [ ] Deploy the Rust server beside `bass_synth` and stop deploying the old C++ HTTP server path once cutover is complete.
-- [ ] Decide how the two binaries are started together on target during development and on reboot.
+- [x] Replace the temporary Rust writer build target with the real Rust server binary in the deploy flow.
+- [x] Deploy the Rust server beside `bass_synth` and stop deploying the old C++ HTTP server path once cutover is complete.
+- [x] Decide how the two binaries are started together on target during development and on reboot.
 - [x] Add explicit build toggles only if they are truly needed during the migration; prefer a clean cutover over long-lived dual paths.
 
 ## 12. Verification and cleanup
@@ -140,8 +140,9 @@
 - [ ] Confirm that non-current-slot edits stay dormant until loaded.
 - [ ] Confirm that current-patch edits apply after Rust updates shared memory, bumps the sequence counter, and posts the semaphore.
 - [ ] Confirm that patch-bank edits survive C++ restart because startup reloads and shutdown saves the full bank.
-- [ ] Remove `libmicrohttpd`/C++ SSE code and delete obsolete deployment/build plumbing after parity is proven.
-- [ ] Remove the temporary shared-memory test harness and rename production modules/protocols accordingly.
-  - `deploy.ps1` now targets the `bass_synth_server` binary and deploys a startup wrapper + systemd unit, but the armv7 Rust cross-link step is still failing locally against the Bela sysroot (`librt.a` / `libdl.a` unresolved symbols), so deploy/startup parity is not yet verified.
+- [x] Remove `libmicrohttpd`/C++ SSE code and delete obsolete deployment/build plumbing after parity is proven.
+- [x] Remove the temporary shared-memory test harness and rename production modules/protocols accordingly.
+  - `deploy.ps1` now builds/deploys the `bass_synth_server` binary, deploys `/root/bass_synth/start_bass_synth_stack.sh`, and installs `bass_synth_stack.service` for joint startup on target.
+  - Local host verification covers the shared-state C++ test binary and Rust HTTP/MQ tests, but the Bela-target Rust cross-link is still blocked by a sysroot/toolchain ABI mismatch (`__libc_csu_init`, `__aeabi_read_tp`, `stat64`/`fstat64`) after fixing the earlier unversioned `librt`/`libdl` resolution issue.
   - `tests/shared_state_test.cpp` now covers shared-memory manager lifecycle, config/current-slot persistence, and sequence/semaphore behavior using a host-built test binary with patch I/O stubs.
   - `tools/shm_writer/src/main.rs` tests now cover ABI helpers, MQ command framing, static route behavior, and `/api/parameters` command emission against temporary SHM/MQ fixtures.

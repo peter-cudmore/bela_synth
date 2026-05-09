@@ -84,6 +84,8 @@ fn parse_enum_u8(header: &str, enum_name: &str) -> Vec<(String, u8)> {
     entries
 }
 
+
+
 fn main() {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("missing manifest dir"));
     let abi_header_path = manifest_dir.join("../../include/shm_abi.h");
@@ -95,8 +97,6 @@ fn main() {
     let messages_header = fs::read_to_string(&messages_header_path).expect("failed to read messages header");
 
     let strings = [
-        ("BASS_SYNTH_BOOTSTRAP_SHM_OBJECT_NAME", parse_string(&parse_define(&abi_header, "BASS_SYNTH_BOOTSTRAP_SHM_OBJECT_NAME"))),
-        ("BASS_SYNTH_BOOTSTRAP_SEMAPHORE_NAME", parse_string(&parse_define(&abi_header, "BASS_SYNTH_BOOTSTRAP_SEMAPHORE_NAME"))),
         ("BASS_SYNTH_STATE_SHM_OBJECT_NAME", parse_string(&parse_define(&abi_header, "BASS_SYNTH_STATE_SHM_OBJECT_NAME"))),
         ("BASS_SYNTH_STATE_SEMAPHORE_NAME", parse_string(&parse_define(&abi_header, "BASS_SYNTH_STATE_SEMAPHORE_NAME"))),
         ("BASS_SYNTH_COMMAND_QUEUE_NAME", parse_string(&parse_define(&abi_header, "BASS_SYNTH_COMMAND_QUEUE_NAME"))),
@@ -112,8 +112,6 @@ fn main() {
         ("BASS_SYNTH_CONFIG_MIDI_PORT_LENGTH", parse_u64(&parse_define(&abi_header, "BASS_SYNTH_CONFIG_MIDI_PORT_LENGTH"))),
         ("BASS_SYNTH_CONFIG_PATCHES_DIR_LENGTH", parse_u64(&parse_define(&abi_header, "BASS_SYNTH_CONFIG_PATCHES_DIR_LENGTH"))),
         ("BASS_SYNTH_INVALID_SLOT", parse_u64(&parse_define(&abi_header, "BASS_SYNTH_INVALID_SLOT"))),
-        ("BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY", parse_u64(&parse_define(&abi_header, "BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY"))),
-        ("BASS_SYNTH_BOOTSTRAP_TEXT_PAYLOAD_SIZE", parse_u64(&parse_define(&abi_header, "BASS_SYNTH_BOOTSTRAP_TEXT_PAYLOAD_SIZE"))),
         ("BASS_SYNTH_COMMAND_APPLY_SHARED_STATE", parse_u64(&parse_define(&abi_header, "BASS_SYNTH_COMMAND_APPLY_SHARED_STATE"))),
         ("BASS_SYNTH_COMMAND_LOAD_SLOT", parse_u64(&parse_define(&abi_header, "BASS_SYNTH_COMMAND_LOAD_SLOT"))),
         ("BASS_SYNTH_COMMAND_DELETE_SLOT", parse_u64(&parse_define(&abi_header, "BASS_SYNTH_COMMAND_DELETE_SLOT"))),
@@ -179,6 +177,7 @@ fn main() {
         .expect("failed to generate shm ABI bindings");
 
     let out_dir = PathBuf::from(env::var("OUT_DIR").expect("missing OUT_DIR"));
+
     fs::write(out_dir.join("shm_abi_constants.rs"), generated_constants).expect("failed to write generated ABI constants");
     fs::write(out_dir.join("messages_constants.rs"), generated_message_constants).expect("failed to write generated message constants");
     bindings

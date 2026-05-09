@@ -38,10 +38,7 @@
 #define BASS_SYNTH_CONFIG_PATCHES_DIR_LENGTH 256u
 #define BASS_SYNTH_INVALID_SLOT UINT32_C(0xffffffff)
 
-#define BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY 96u
-#define BASS_SYNTH_BOOTSTRAP_SHM_OBJECT_NAME "/bass_synth_bootstrap_shm"
-#define BASS_SYNTH_BOOTSTRAP_SEMAPHORE_NAME "/bass_synth_bootstrap_sem"
-#define BASS_SYNTH_BOOTSTRAP_TEXT_PAYLOAD_SIZE 128u
+
 
 #define BASS_SYNTH_STATE_SHM_OBJECT_NAME "/bass_synth_state"
 #define BASS_SYNTH_STATE_SEMAPHORE_NAME "/bass_synth_state_sem"
@@ -84,11 +81,7 @@ struct BassSynthShmTimestamps {
     int64_t monotonic_ns;
 };
 
-struct BassSynthBootstrapTextPayload {
-    struct BassSynthShmHeader header;
-    struct BassSynthShmTimestamps timestamps;
-    char message[BASS_SYNTH_BOOTSTRAP_MESSAGE_CAPACITY];
-};
+
 
 struct BassSynthModSlot {
     uint8_t source;
@@ -279,15 +272,7 @@ static_assert(offsetof(BassSynthShmHeader, sequence) == 8, "BassSynthShmHeader s
 static_assert(sizeof(BassSynthShmTimestamps) == 16, "BassSynthShmTimestamps size changed");
 static_assert(alignof(BassSynthShmTimestamps) == 8, "BassSynthShmTimestamps alignment changed");
 
-static_assert(sizeof(BassSynthBootstrapTextPayload) == BASS_SYNTH_BOOTSTRAP_TEXT_PAYLOAD_SIZE,
-              "BassSynthBootstrapTextPayload size changed");
-static_assert(alignof(BassSynthBootstrapTextPayload) == 8, "BassSynthBootstrapTextPayload alignment changed");
-static_assert(offsetof(BassSynthBootstrapTextPayload, header) == 0,
-              "BassSynthBootstrapTextPayload header offset changed");
-static_assert(offsetof(BassSynthBootstrapTextPayload, timestamps) == 16,
-              "BassSynthBootstrapTextPayload timestamp offset changed");
-static_assert(offsetof(BassSynthBootstrapTextPayload, message) == 32,
-              "BassSynthBootstrapTextPayload message offset changed");
+
 
 static_assert(sizeof(BassSynthModSlot) == 8, "BassSynthModSlot size changed");
 static_assert(sizeof(BassSynthLfoConfig) == 12, "BassSynthLfoConfig size changed");
