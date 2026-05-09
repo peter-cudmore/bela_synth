@@ -15,6 +15,10 @@ $WebappDir = Join-Path $RootDir 'webapp\packages\webapp'
 $BuildDir = Join-Path $RootDir 'build'
 $AppName = 'bass_synth'
 $AppPath = Join-Path $BuildDir $AppName
+$RustWriterName = 'shm_writer'
+$RustWriterTarget = 'armv7-unknown-linux-gnueabihf'
+$RustWriterManifest = Join-Path $RootDir 'tools\shm_writer\Cargo.toml'
+$RustWriterPath = Join-Path $RootDir "tools\shm_writer\target\$RustWriterTarget\release\$RustWriterName"
 $WebappDistDir = Join-Path $WebappDir 'dist'
 $RemoteRoot = '/root/bass_synth'
 $RemoteWebappPath = "$RemoteRoot/webapp"
@@ -149,6 +153,40 @@ function Build-App {
     }
 }
 
+function Build-RustWriter {
+    param([string]$RootDirWsl)
+
+    Ensure-BelaMount
+
+    $escapedRootDirWsl = Convert-ToBashSingleQuoted $RootDirWsl
+    $escapedManifestPath = Convert-ToBashSingleQuoted (Get-WslPath $RustWriterManifest)
+    $escapedTarget = Convert-ToBashSingleQuoted $RustWriterTarget
+    $rustBuildCommand = @"
+set -euo pipefail
+cd '$escapedRootDirWsl'
+command -v cargo >/dev/null || { echo 'error: cargo was not found in WSL PATH'; exit 1; }
+command -v rustup >/dev/null || { echo 'error: rustup was not found in WSL PATH'; exit 1; }
+installed_targets="`$(rustup target list --installed)"
+case "`$installed_targets" in
+  *"$escapedTarget"*) ;;
+  *) echo 'error: rust target armv7-unknown-linux-gnueabihf is not installed in WSL'; exit 1 ;;
+esac
+[ -x /usr/local/linaro/arm-bela-linux-gnueabihf/bin/arm-linux-gnueabihf-gcc ] || {
+  echo 'error: Bela ARM linker /usr/local/linaro/arm-bela-linux-gnueabihf/bin/arm-linux-gnueabihf-gcc was not found in WSL'
+  exit 1
+}
+cargo build --manifest-path '$escapedManifestPath' --release --target '$escapedTarget'
+"@.Trim()
+
+    Write-Host "Building $RustWriterName..."
+    Invoke-Native 'wsl.exe' @('bash', '-lc', $rustBuildCommand)
+
+    if (-not (Test-Path $RustWriterPath -PathType Leaf)) {
+        throw "error: expected built Rust binary at $RustWriterPath"
+    }
+}
+
+
 function Build-Webapp {
     Write-Host 'Building webapp...'
     Push-Location $WebappDir
@@ -179,6 +217,15 @@ function Deploy-Webapp {
     Invoke-Native 'scp' @('-r', $distSource, "${BelaUser}@${BelaHost}:${RemoteWebappPath}/")
 }
 
+function Deploy-RustWriter {
+    $rustWriterPathForScp = $RustWriterPath.Replace('\', '/')
+
+    Write-Host "Deploying $RustWriterName to ${BelaUser}@${BelaHost}:${RemoteRoot}/..."
+    Invoke-Native 'ssh' @("$BelaUser@$BelaHost", "mkdir -p $RemoteRoot")
+    Invoke-Native 'scp' @($rustWriterPathForScp, "${BelaUser}@${BelaHost}:${RemoteRoot}/${RustWriterName}")
+}
+
+
 Assert-Command 'wsl.exe'
 Assert-Command 'npx'
 Assert-Command 'ssh'
@@ -187,9 +234,11 @@ Assert-Command 'scp'
 $RootDirWsl = Get-WslPath $RootDir
 
 Build-App -RootDirWsl $RootDirWsl
+Build-RustWriter -RootDirWsl $RootDirWsl
 Build-Webapp
 Deploy-App
+Deploy-RustWriter
 Deploy-Webapp
 
-Write-Host "Done. Deployed $AppName and the webapp to $BelaHost."
+Write-Host "Done. Deployed $AppName, $RustWriterName, and the webapp to $BelaHost."
 Write-Host "Webapp available at http://$BelaHost/"

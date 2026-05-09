@@ -1,0 +1,3 @@
+[target.armv7-unknown-linux-gnueabihf]
+linker = "/usr/local/linaro/arm-bela-linux-gnueabihf/bin/arm-linux-gnueabihf-gcc"
+rustflags = ["-C", "link-arg=--sysroot=/mnt/bela"]

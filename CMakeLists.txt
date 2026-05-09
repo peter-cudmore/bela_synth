@@ -9,6 +9,13 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 #add_compile_definitions(XENOMAI_SKIN_posix)
 
 
+option(TEST_SHM "Build bass_synth in shared-memory IPC test mode" OFF)
+
+set(BASS_SYNTH_RUNTIME_SOURCE src/server.cpp)
+if(TEST_SHM)
+    set(BASS_SYNTH_RUNTIME_SOURCE src/shm_test.cpp)
+endif()
+
 file(GLOB SOURCES
         src/kernel/*
 )
@@ -17,7 +24,7 @@ add_executable(bass_synth
         ${SOURCES}
         src/main.cpp
         src/config.cpp
-        src/server.cpp
+        ${BASS_SYNTH_RUNTIME_SOURCE}
         src/patch.cpp
         src/patch_bank.cpp
         src/patch_json.cpp
@@ -41,6 +48,11 @@ set(INCLUDE_DIRECTORIES
 
 set_target_properties(bass_synth
     PROPERTIES POSITION_INDEPENDENT_CODE ON
+)
+
+target_compile_definitions(bass_synth
+        PRIVATE
+        $<$<BOOL:${TEST_SHM}>:TEST_SHM>
 )
 
 target_link_libraries(bass_synth
