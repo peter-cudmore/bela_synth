@@ -25,11 +25,19 @@ fn parse_u32(value: &str) -> u32 {
 }
 
 fn parse_u16(value: &str) -> u16 {
-    value.trim().parse().expect("invalid u16 define")
+    value
+        .trim()
+        .trim_end_matches('u')
+        .parse()
+        .expect("invalid u16 define")
 }
 
 fn parse_usize(value: &str) -> usize {
-    value.trim().parse().expect("invalid usize define")
+    value
+        .trim()
+        .trim_end_matches('u')
+        .parse()
+        .expect("invalid usize define")
 }
 
 fn parse_string(value: &str) -> String {
@@ -43,15 +51,15 @@ fn parse_string(value: &str) -> String {
 
 fn main() {
     let manifest_dir = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("missing manifest dir"));
-    let header_path = manifest_dir.join("../../src/shm_protocol.h");
+    let header_path = manifest_dir.join("../../include/shm_abi.h");
     println!("cargo:rerun-if-changed={}", header_path.display());
 
     let header = fs::read_to_string(&header_path).expect("failed to read protocol header");
-    let magic = parse_u32(&parse_define(&header, "SHM_TEST_PROTOCOL_MAGIC"));
-    let version = parse_u16(&parse_define(&header, "SHM_TEST_PROTOCOL_VERSION"));
-    let capacity = parse_usize(&parse_define(&header, "SHM_TEST_MESSAGE_CAPACITY"));
-    let object_name = parse_string(&parse_define(&header, "SHM_TEST_OBJECT_NAME"));
-    let semaphore_name = parse_string(&parse_define(&header, "SHM_TEST_SEMAPHORE_NAME"));
+    let magic = parse_u32(&parse_define(&header, "BASS_SYNTH_SHM_ABI_MAGIC"));
+    let version = parse_u16(&parse_define(&header, "BASS_SYNTH_SHM_ABI_VERSION"));
+    let capacity = parse_usize(&parse_define(&header, "BASS_SYNTH_TEST_MESSAGE_CAPACITY"));
+    let object_name = parse_string(&parse_define(&header, "BASS_SYNTH_TEST_SHM_OBJECT_NAME"));
+    let semaphore_name = parse_string(&parse_define(&header, "BASS_SYNTH_TEST_SEMAPHORE_NAME"));
 
     let generated = format!(
         "pub const SHM_TEST_PROTOCOL_MAGIC: u32 = {magic:#010x};\n\

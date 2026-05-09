@@ -120,3 +120,14 @@ target_include_directories(mod_matrix_test
 target_compile_definitions(mod_matrix_test PRIVATE _USE_MATH_DEFINES)
 
 add_test(NAME mod_matrix_test COMMAND mod_matrix_test)
+
+add_executable(shm_abi_test
+        tests/shm_abi_test.cpp
+        )
+
+target_include_directories(shm_abi_test
+        PUBLIC
+        include
+        )
+
+add_test(NAME shm_abi_test COMMAND shm_abi_test)

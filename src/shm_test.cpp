@@ -47,18 +47,18 @@ void cleanup_runtime() {
 }
 
 bool validate_payload(const ShmTestPayload& payload) {
-    if (payload.magic != SHM_TEST_PROTOCOL_MAGIC) {
-        std::fprintf(stderr, "Ignoring payload with invalid magic 0x%08x\n", payload.magic);
+    if (payload.header.magic != SHM_TEST_PROTOCOL_MAGIC) {
+        std::fprintf(stderr, "Ignoring payload with invalid magic 0x%08x\n", payload.header.magic);
         return false;
     }
-    if (payload.version != SHM_TEST_PROTOCOL_VERSION) {
-        std::fprintf(stderr, "Ignoring payload with unsupported version %u\n", static_cast<unsigned>(payload.version));
+    if (payload.header.abi_version != SHM_TEST_PROTOCOL_VERSION) {
+        std::fprintf(stderr, "Ignoring payload with unsupported version %u\n", static_cast<unsigned>(payload.header.abi_version));
         return false;
     }
-    if (payload.message_length > SHM_TEST_MESSAGE_CAPACITY) {
+    if (payload.header.message_length > SHM_TEST_MESSAGE_CAPACITY) {
         std::fprintf(stderr,
                      "Ignoring payload with invalid message length %u\n",
-                     static_cast<unsigned>(payload.message_length));
+                     static_cast<unsigned>(payload.header.message_length));
         return false;
     }
     return true;
@@ -155,12 +155,12 @@ void run_shm(AppContext*) {
             continue;
         }
 
-        const int message_width = static_cast<int>(payload.message_length);
+        const int message_width = static_cast<int>(payload.header.message_length);
         std::fprintf(stdout,
                      "SHM payload counter=%llu wall_ns=%lld monotonic_ns=%lld message=%.*s\n",
-                     static_cast<unsigned long long>(payload.counter),
-                     static_cast<long long>(payload.wall_clock_unix_ns),
-                     static_cast<long long>(payload.monotonic_ns),
+                     static_cast<unsigned long long>(payload.header.sequence),
+                     static_cast<long long>(payload.timestamps.wall_clock_unix_ns),
+                     static_cast<long long>(payload.timestamps.monotonic_ns),
                      message_width,
                      payload.message);
         std::fflush(stdout);

@@ -43,3 +43,5 @@ control_board/cape/cape-backups/cape-2026-05-03_215228.zip
 *.zip
 
 *.dtbo
+
+tools/shm_writer/target/
