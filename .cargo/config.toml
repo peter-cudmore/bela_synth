@@ -1,6 +1,1 @@
-[target.armv7-unknown-linux-gnueabihf]
-rustflags = ["-C", "link-arg=--sysroot=/mnt/bela"]
-cc="arm-linux-gnueabihf-gcc"
-cxx="arm-linux-gnueabihf-g++"
-ar="arm-linux-gnueabihf-ar"
-linker="arm-linux-gnueabihf-gcc"
+# Rust cross-target configuration lives in tools/shm_writer/.cargo/config.toml.

@@ -1,3 +1,15 @@
 [target.armv7-unknown-linux-gnueabihf]
-linker = "/usr/local/linaro/arm-bela-linux-gnueabihf/bin/arm-linux-gnueabihf-gcc"
-rustflags = ["-C", "link-arg=--sysroot=/mnt/bela", "-C", "link-arg=-no-pie"]
+linker = "/usr/bin/clang"
+rustflags = [
+  "-L", "native=/mnt/c/projects/bass_synth/tools/shm_writer/link_shims",
+  "-C", "target-cpu=cortex-a8",
+  "-C", "target-feature=+neon",
+  "-C", "link-arg=--target=arm-linux-gnueabihf",
+  "-C", "link-arg=--sysroot=/mnt/bela",
+  "-C", "link-arg=--gcc-toolchain=/usr/local/linaro/arm-bela-linux-gnueabihf",
+  "-C", "link-arg=-fuse-ld=/usr/local/linaro/arm-bela-linux-gnueabihf/bin/arm-linux-gnueabihf-ld",
+  "-C", "link-arg=-no-pie",
+  "-C", "link-arg=-Wl,--no-as-needed",
+]
+
+
