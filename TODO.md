@@ -84,58 +84,64 @@
   - `BassSynthEventMessage` now defines the first-cut C++ -> Rust event plane (`CURRENT_SLOT_CHANGED`, `CURRENT_PATCH_CHANGED`) with critical-vs-normal queue priorities so slot changes survive overflow and parameter-only updates remain best-effort.
 
 ## 6. Refactor C++ patch-bank ownership around shared memory
-- [ ] Replace the heap-backed `PatchBankManager` with POSIX shared-memory ownership for the entire patch bank.
-- [ ] Load the full patch bank from disk during C++ startup before audio starts.
-- [ ] Save the full patch bank back to disk during orderly C++ shutdown.
-- [ ] Persist and restore the current slot consistently.
-- [ ] Move config into shared memory as well; Rust writes config shared memory, C++ observes it and persists it.
-- [ ] Make startup/shutdown semantics explicit when patch-bank load/save or config persistence fails.
+- [x] Replace the heap-backed `PatchBankManager` with POSIX shared-memory ownership for the entire patch bank.
+- [x] Load the full patch bank from disk during C++ startup before audio starts.
+- [x] Save the full patch bank back to disk during orderly C++ shutdown.
+- [x] Persist and restore the current slot consistently.
+- [x] Move config into shared memory as well; Rust writes config shared memory, C++ observes it and persists it.
+- [x] Make startup/shutdown semantics explicit when patch-bank load/save or config persistence fails.
 - [ ] Remove the old commented-out shared-memory prototype code once the real implementation lands.
 
 ## 7. Separate C++ application logic from the old HTTP server
-- [ ] Extract reusable non-HTTP operations out of `server.cpp` (apply current-slot patch, load slot, delete slot, reconcile config, publish outbound events).
-- [ ] Ensure those operations still tell the RT audio thread the truth via existing RT-safe message paths.
-- [ ] Ensure RT/MIDI-originated changes update the shared current patch and publish outbound events for Rust.
-- [ ] Replace SSE-specific fanout code with message-queue event publication.
-- [ ] Rename/generalize `server_init/run_server/stop_server` so `main.cpp` no longer treats the C++ web server as the runtime owner.
-- [ ] Remove `libmicrohttpd` coupling from code that should remain after the migration.
+- [x] Extract reusable non-HTTP operations out of `server.cpp` (apply current-slot patch, load slot, delete slot, reconcile config, publish outbound events).
+- [x] Ensure those operations still tell the RT audio thread the truth via existing RT-safe message paths.
+- [x] Ensure RT/MIDI-originated changes update the shared current patch and publish outbound events for Rust.
+- [x] Replace SSE-specific fanout code with message-queue event publication.
+- [x] Rename/generalize `server_init/run_server/stop_server` so `main.cpp` no longer treats the C++ web server as the runtime owner.
+- [x] Remove `libmicrohttpd` coupling from code that should remain after the migration.
 
 ## 8. Build the Rust IPC runtime
-- [ ] Replace the toy `shm_writer` crate with the real Rust control/web process.
-- [ ] Implement shared-memory mapping for patch bank, config, current-slot/result state, and sequence counters.
-- [ ] Implement the Rust -> C++ POSIX message queue client for control commands.
-- [ ] Implement the C++ -> Rust POSIX message queue listener for outbound events.
-- [ ] Implement Rust-side reconciliation when the current slot changes externally due to MIDI/program changes.
-- [ ] Ensure Rust writes complete patch/config structs before bumping the sequence counter and posting the semaphore.
-- [ ] Add graceful handling for C++ restart, Rust restart, stale SHM objects, and stale queue endpoints.
+- [x] Replace the toy `shm_writer` crate with the real Rust control/web process.
+- [x] Implement shared-memory mapping for patch bank, config, current-slot/result state, and sequence counters.
+- [x] Implement the Rust -> C++ POSIX message queue client for control commands.
+- [x] Implement the C++ -> Rust POSIX message queue listener for outbound events.
+- [x] Implement Rust-side reconciliation when the current slot changes externally due to MIDI/program changes.
+- [x] Ensure Rust writes complete patch/config structs before bumping the sequence counter and posting the semaphore.
+- [x] Add graceful handling for C++ restart, Rust restart, stale SHM objects, and stale queue endpoints.
 
 ## 9. Rebuild the web server in Rust with axum/tokio
-- [ ] Create an `axum` application state object that wraps shared-memory views, MQ clients, and SSE fanout.
-- [ ] Reimplement the existing REST API with response compatibility for the current webapp.
-- [ ] Reimplement the SSE endpoint using `axum::response::sse` and keepalive frames.
-- [ ] Serve the static webapp assets from Rust.
-- [ ] Reimplement health/config/MIDI-port endpoints.
-- [ ] Make config edits write shared memory on the Rust side, with C++ observing and persisting them.
+- [x] Create an `axum` application state object that wraps shared-memory views, MQ clients, and SSE fanout.
+- [x] Reimplement the existing REST API with response compatibility for the current webapp.
+- [x] Reimplement the SSE endpoint using `axum::response::sse` and keepalive frames.
+- [x] Serve the static webapp assets from Rust.
+- [x] Reimplement health/config/MIDI-port endpoints.
+- [x] Make config edits write shared memory on the Rust side, with C++ observing and persisting them.
 
 ## 10. Preserve RT-thread and ownership invariants
-- [ ] Keep all blocking/shared-memory/semaphore/message-queue work off the Bela RT audio callback.
-- [ ] Ensure the RT audio thread remains the sole writer of synth runtime state.
-- [ ] Audit every new C++ IPC touchpoint for blocking behavior, heap allocation, and syscall placement.
-- [ ] Audit the queue-overflow path so non-critical drops never hide program changes.
-- [ ] Make sure Rust-side concurrency does not hold async locks across unrelated awaits.
+- [x] Keep all blocking/shared-memory/semaphore/message-queue work off the Bela RT audio callback.
+- [x] Ensure the RT audio thread remains the sole writer of synth runtime state.
+- [x] Audit every new C++ IPC touchpoint for blocking behavior, heap allocation, and syscall placement.
+- [x] Audit the queue-overflow path so non-critical drops never hide program changes.
+- [x] Make sure Rust-side concurrency does not hold async locks across unrelated awaits.
+  - `src/patch_bank.cpp`, `src/runtime.cpp`, and `src/main.cpp` now make the shared region/config authoritative in non-RT code, persist runtime config/current-slot at startup+shutdown, and keep all POSIX IPC on the non-RT runtime thread.
+  - `src/kernel/rt_main.cpp` now seeds the synth from shared patch-bank state before audio starts; the RT audio callback still only drains `MidiInterface::queue` and `to_audio_thread`.
+  - `tools/shm_writer/src/main.rs` is now an axum/tokio server that snapshots shared memory per request, writes full patch/config structs before bumping sequences and posting the semaphore, sends MQ commands for active control actions, and fans out SSE from MQ-delivered UI events.
 
 ## 11. Update build, deploy, and process model
 - [ ] Replace the temporary Rust writer build target with the real Rust server binary in the deploy flow.
 - [ ] Deploy the Rust server beside `bass_synth` and stop deploying the old C++ HTTP server path once cutover is complete.
 - [ ] Decide how the two binaries are started together on target during development and on reboot.
-- [ ] Add explicit build toggles only if they are truly needed during the migration; prefer a clean cutover over long-lived dual paths.
+- [x] Add explicit build toggles only if they are truly needed during the migration; prefer a clean cutover over long-lived dual paths.
 
 ## 12. Verification and cleanup
-- [ ] Add C++ tests for shared-memory patch-bank lifecycle, config lifecycle, and persistence behavior.
-- [ ] Add Rust tests for ABI/layout compatibility, MQ framing, queue-overflow policy, and HTTP route behavior.
+- [x] Add C++ tests for shared-memory patch-bank lifecycle, config lifecycle, and persistence behavior.
+- [x] Add Rust tests for ABI/layout compatibility, MQ framing, queue-overflow policy, and HTTP route behavior.
 - [ ] Add an on-target end-to-end verification script: start C++, start Rust, edit the current patch from HTTP, edit a background slot from HTTP, trigger MIDI/program changes, observe Rust reconciliation, restart either side, confirm recovery.
 - [ ] Confirm that non-current-slot edits stay dormant until loaded.
 - [ ] Confirm that current-patch edits apply after Rust updates shared memory, bumps the sequence counter, and posts the semaphore.
 - [ ] Confirm that patch-bank edits survive C++ restart because startup reloads and shutdown saves the full bank.
 - [ ] Remove `libmicrohttpd`/C++ SSE code and delete obsolete deployment/build plumbing after parity is proven.
 - [ ] Remove the temporary shared-memory test harness and rename production modules/protocols accordingly.
+  - `deploy.ps1` now targets the `bass_synth_server` binary and deploys a startup wrapper + systemd unit, but the armv7 Rust cross-link step is still failing locally against the Bela sysroot (`librt.a` / `libdl.a` unresolved symbols), so deploy/startup parity is not yet verified.
+  - `tests/shared_state_test.cpp` now covers shared-memory manager lifecycle, config/current-slot persistence, and sequence/semaphore behavior using a host-built test binary with patch I/O stubs.
+  - `tools/shm_writer/src/main.rs` tests now cover ABI helpers, MQ command framing, static route behavior, and `/api/parameters` command emission against temporary SHM/MQ fixtures.

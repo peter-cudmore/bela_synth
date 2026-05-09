@@ -165,11 +165,13 @@ fn main() {
         "pub const fn synth_message_id(section: u8, parameter: u8) -> u16 {\n    ((parameter as u16) << 8) | (section as u16)\n}\n",
     );
 
+    let host_target = env::var("HOST").expect("missing HOST");
     let bindings = bindgen::Builder::default()
         .header(abi_header_path.display().to_string())
         .allowlist_type("BassSynth.*")
         .clang_arg("-x")
         .clang_arg("c")
+        .clang_arg(format!("--target={host_target}"))
         .generate_comments(false)
         .layout_tests(false)
         .parse_callbacks(Box::new(bindgen::CargoCallbacks::new()))

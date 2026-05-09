@@ -176,3 +176,4 @@ void render_into(float* buffer, usize samples, usize channels);
 // Call once during setup(), before audio starts.
 struct PatchBank;
 void synth_set_patch_bank(const PatchBank* bank);
+void synth_set_initial_patch(const Patch& patch, uint8_t slot);

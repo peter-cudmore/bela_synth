@@ -23,6 +23,9 @@ bool setup(BelaContext* context, void* userData){
 
     AppContext* ctx = static_cast<AppContext*>(userData);
 
+    synth_set_patch_bank(ctx->patch_bank_manager.bank);
+    synth_set_initial_patch(ctx->current_patch(), ctx->current_patch_id);
+
     ctx->from_audio_thread.setup("from_audio",sizeof(SynthMessage) * 128, false, false);
     ctx->to_audio_thread.setup("to_audio", sizeof(SynthMessage) * 8, false, false);
     return ctx->midiInterface.setup(ctx->config.midi_port, ctx);

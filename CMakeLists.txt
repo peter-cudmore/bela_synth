@@ -9,12 +9,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 #add_compile_definitions(XENOMAI_SKIN_posix)
 
 
-option(TEST_SHM "Build bass_synth in shared-memory IPC test mode" OFF)
-
-set(BASS_SYNTH_RUNTIME_SOURCE src/server.cpp)
-if(TEST_SHM)
-    set(BASS_SYNTH_RUNTIME_SOURCE src/shm_test.cpp)
-endif()
+set(BASS_SYNTH_RUNTIME_SOURCE src/runtime.cpp)
 
 file(GLOB SOURCES
         src/kernel/*
@@ -52,14 +47,13 @@ set_target_properties(bass_synth
 
 target_compile_definitions(bass_synth
         PRIVATE
-        $<$<BOOL:${TEST_SHM}>:TEST_SHM>
 )
 
 target_link_libraries(bass_synth
         bela
         belaextra
         mathneon
-        microhttpd
+        rt
 )
 
 
@@ -131,3 +125,23 @@ target_include_directories(shm_abi_test
         )
 
 add_test(NAME shm_abi_test COMMAND shm_abi_test)
+
+add_executable(shared_state_test
+        tests/shared_state_test.cpp
+        src/patch_bank.cpp
+        src/config.cpp
+        external/cjson/cJSON.c
+        )
+
+target_include_directories(shared_state_test
+        PUBLIC
+        include
+        src
+        external/cjson
+        )
+
+target_link_libraries(shared_state_test
+        rt
+        )
+
+add_test(NAME shared_state_test COMMAND shared_state_test)

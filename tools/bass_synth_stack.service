@@ -1,0 +1,14 @@
+[Unit]
+Description=Bass Synth audio and Rust web stack
+After=network-online.target sound.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/root/bass_synth
+ExecStart=/root/bass_synth/start_bass_synth_stack.sh
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=multi-user.target

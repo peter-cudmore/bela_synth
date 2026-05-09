@@ -15,13 +15,17 @@ $WebappDir = Join-Path $RootDir 'webapp\packages\webapp'
 $BuildDir = Join-Path $RootDir 'build'
 $AppName = 'bass_synth'
 $AppPath = Join-Path $BuildDir $AppName
-$RustWriterName = 'shm_writer'
-$RustWriterTarget = 'armv7-unknown-linux-gnueabihf'
-$RustWriterManifest = Join-Path $RootDir 'tools\shm_writer\Cargo.toml'
-$RustWriterPath = Join-Path $RootDir "tools\shm_writer\target\$RustWriterTarget\release\$RustWriterName"
+$RustServerName = 'bass_synth_server'
+$RustServerTarget = 'armv7-unknown-linux-gnueabihf'
+$RustServerManifest = Join-Path $RootDir 'tools\shm_writer\Cargo.toml'
+$RustServerPath = Join-Path $RootDir "tools\shm_writer\target\$RustServerTarget\release\$RustServerName"
+$StackStartScriptPath = Join-Path $RootDir 'tools\start_bass_synth_stack.sh'
+$StackServicePath = Join-Path $RootDir 'tools\bass_synth_stack.service'
 $WebappDistDir = Join-Path $WebappDir 'dist'
 $RemoteRoot = '/root/bass_synth'
 $RemoteWebappPath = "$RemoteRoot/webapp"
+$RemoteStartScriptPath = "$RemoteRoot/start_bass_synth_stack.sh"
+$RemoteServicePath = "/etc/systemd/system/bass_synth_stack.service"
 $BelaUser = 'root'
 
 function Assert-Command {
@@ -153,14 +157,14 @@ function Build-App {
     }
 }
 
-function Build-RustWriter {
+function Build-RustServer {
     param([string]$RootDirWsl)
 
     Ensure-BelaMount
 
     $escapedRootDirWsl = Convert-ToBashSingleQuoted $RootDirWsl
-    $escapedManifestPath = Convert-ToBashSingleQuoted (Get-WslPath $RustWriterManifest)
-    $escapedTarget = Convert-ToBashSingleQuoted $RustWriterTarget
+    $escapedManifestPath = Convert-ToBashSingleQuoted (Get-WslPath $RustServerManifest)
+    $escapedTarget = Convert-ToBashSingleQuoted $RustServerTarget
     $rustBuildCommand = @"
 set -euo pipefail
 cd '$escapedRootDirWsl'
@@ -178,11 +182,11 @@ esac
 cargo build --manifest-path '$escapedManifestPath' --release --target '$escapedTarget'
 "@.Trim()
 
-    Write-Host "Building $RustWriterName..."
+    Write-Host "Building $RustServerName..."
     Invoke-Native 'wsl.exe' @('bash', '-lc', $rustBuildCommand)
 
-    if (-not (Test-Path $RustWriterPath -PathType Leaf)) {
-        throw "error: expected built Rust binary at $RustWriterPath"
+    if (-not (Test-Path $RustServerPath -PathType Leaf)) {
+        throw "error: expected built Rust binary at $RustServerPath"
     }
 }
 
@@ -217,12 +221,25 @@ function Deploy-Webapp {
     Invoke-Native 'scp' @('-r', $distSource, "${BelaUser}@${BelaHost}:${RemoteWebappPath}/")
 }
 
-function Deploy-RustWriter {
-    $rustWriterPathForScp = $RustWriterPath.Replace('\', '/')
+function Deploy-RustServer {
+    $rustServerPathForScp = $RustServerPath.Replace('\', '/')
 
-    Write-Host "Deploying $RustWriterName to ${BelaUser}@${BelaHost}:${RemoteRoot}/..."
+    Write-Host "Deploying $RustServerName to ${BelaUser}@${BelaHost}:${RemoteRoot}/..."
     Invoke-Native 'ssh' @("$BelaUser@$BelaHost", "mkdir -p $RemoteRoot")
-    Invoke-Native 'scp' @($rustWriterPathForScp, "${BelaUser}@${BelaHost}:${RemoteRoot}/${RustWriterName}")
+    Invoke-Native 'scp' @($rustServerPathForScp, "${BelaUser}@${BelaHost}:${RemoteRoot}/${RustServerName}")
+}
+
+function Deploy-StackRuntime {
+    $startScriptPathForScp = $StackStartScriptPath.Replace('\', '/')
+    $servicePathForScp = $StackServicePath.Replace('\', '/')
+
+    Write-Host "Deploying startup script and systemd unit..."
+    Invoke-Native 'scp' @($startScriptPathForScp, "${BelaUser}@${BelaHost}:${RemoteStartScriptPath}")
+    Invoke-Native 'scp' @($servicePathForScp, "${BelaUser}@${BelaHost}:${RemoteServicePath}")
+    Invoke-Native 'ssh' @(
+        "$BelaUser@$BelaHost",
+        "chmod +x $RemoteStartScriptPath && systemctl daemon-reload && systemctl enable bass_synth_stack.service"
+    )
 }
 
 
@@ -234,11 +251,12 @@ Assert-Command 'scp'
 $RootDirWsl = Get-WslPath $RootDir
 
 Build-App -RootDirWsl $RootDirWsl
-Build-RustWriter -RootDirWsl $RootDirWsl
+Build-RustServer -RootDirWsl $RootDirWsl
 Build-Webapp
 Deploy-App
-Deploy-RustWriter
+Deploy-RustServer
+Deploy-StackRuntime
 Deploy-Webapp
 
-Write-Host "Done. Deployed $AppName, $RustWriterName, and the webapp to $BelaHost."
+Write-Host "Done. Deployed $AppName, $RustServerName, the startup stack, and the webapp to $BelaHost."
 Write-Host "Webapp available at http://$BelaHost/"

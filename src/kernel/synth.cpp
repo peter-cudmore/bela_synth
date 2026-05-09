@@ -25,8 +25,14 @@ struct Synth {
 
 Synth synth = {};
 
+static void apply_patch_to_config(const Patch& p, PatchConfig& cfg);
 void synth_set_patch_bank(const PatchBank* bank) {
     synth.patch_bank = bank;
+}
+
+void synth_set_initial_patch(const Patch& patch, uint8_t slot) {
+    synth.pending_patch = slot;
+    apply_patch_to_config(patch, synth.patchConfig);
 }
 
 // ---- Helpers ----------------------------------------------------------------
