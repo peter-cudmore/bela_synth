@@ -1,0 +1,14 @@
+[package]
+name = "display_touch_tester"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+anyhow = "1"
+embedded-graphics = "0.8"
+embedded-hal = "1"
+ft6336u-driver = "1"
+linux-embedded-hal = "0.4"
+mipidsi = "0.10"
+spidev = "0.6.1"
+sysfs_gpio = "0.6.2"

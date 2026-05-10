@@ -22,7 +22,7 @@ pnpm run dev                # dev server at :5173, proxies API to 192.168.1.21:8
 
 ## Deploy
 
-Use the `/deploy` skill to build and deploy the synth binary and webapp to Bela hardware at `192.168.1.21`.
+Use the `/deploy` skill for guided deployment, or run `uv run deploy.py --bela-host 192.168.1.21` from the repo root to build and deploy the synth binary, support services, overlay, and webapp to Bela.
 
 ## ST7796S / FT6336U pinout
 

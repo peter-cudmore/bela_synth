@@ -1,0 +1,6 @@
+[workspace]
+resolver = "2"
+members = [
+    "bass_synth_ui",
+    "tools/display_touch_tester",
+]
