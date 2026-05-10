@@ -1,1 +1,1 @@
-# Rust cross-target configuration lives in tools/shm_writer/.cargo/config.toml.
+# Rust cross-target configuration lives in bass_synth_ui/.cargo/config.toml.

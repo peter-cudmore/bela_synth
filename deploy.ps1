@@ -15,10 +15,10 @@ $WebappDir = Join-Path $RootDir 'webapp\packages\webapp'
 $BuildDir = Join-Path $RootDir 'build'
 $AppName = 'bass_synth'
 $AppPath = Join-Path $BuildDir $AppName
-$RustServerName = 'bass_synth_server'
+$RustServerName = 'bass_synth_ui'
 $RustServerTarget = 'armv7-unknown-linux-gnueabihf'
-$RustServerManifest = Join-Path $RootDir 'tools\shm_writer\Cargo.toml'
-$RustServerPath = Join-Path $RootDir "tools\shm_writer\target\$RustServerTarget\release\$RustServerName"
+$RustServerManifest = Join-Path $RootDir 'bass_synth_ui\\Cargo.toml'
+$RustServerPath = Join-Path $RootDir "bass_synth_ui\\target\\$RustServerTarget\\release\\$RustServerName"
 $StackStartScriptPath = Join-Path $RootDir 'tools\start_bass_synth_stack.sh'
 $StackServicePath = Join-Path $RootDir 'tools\bass_synth_stack.service'
 $WebappDistDir = Join-Path $WebappDir 'dist'
@@ -162,12 +162,11 @@ function Build-RustServer {
 
     Ensure-BelaMount
 
-    $escapedRootDirWsl = Convert-ToBashSingleQuoted $RootDirWsl
-    $escapedManifestPath = Convert-ToBashSingleQuoted (Get-WslPath $RustServerManifest)
+    $escapedCrateDirWsl = Convert-ToBashSingleQuoted (Get-WslPath (Split-Path -Parent $RustServerManifest))
     $escapedTarget = Convert-ToBashSingleQuoted $RustServerTarget
     $rustBuildCommand = @"
 set -euo pipefail
-cd '$escapedRootDirWsl'
+cd '$escapedCrateDirWsl'
 command -v cargo >/dev/null || { echo 'error: cargo was not found in WSL PATH'; exit 1; }
 command -v rustup >/dev/null || { echo 'error: rustup was not found in WSL PATH'; exit 1; }
 installed_targets="`$(rustup target list --installed)"
@@ -179,7 +178,7 @@ esac
   echo 'error: Bela ARM linker /usr/local/linaro/arm-bela-linux-gnueabihf/bin/arm-linux-gnueabihf-gcc was not found in WSL'
   exit 1
 }
-cargo build --manifest-path '$escapedManifestPath' --release --target '$escapedTarget'
+cargo build --release --target '$escapedTarget'
 "@.Trim()
 
     Write-Host "Building $RustServerName..."
@@ -211,6 +210,7 @@ function Deploy-App {
     Write-Host "Deploying $AppName to ${BelaUser}@${BelaHost}:${RemoteRoot}/..."
     Invoke-Native 'ssh' @("$BelaUser@$BelaHost", "mkdir -p $RemoteRoot")
     Invoke-Native 'scp' @($appPathForScp, "${BelaUser}@${BelaHost}:${RemoteRoot}/${AppName}")
+    Invoke-Native 'ssh' @("$BelaUser@$BelaHost", "chmod +x ${RemoteRoot}/${AppName}")
 }
 
 function Deploy-Webapp {
@@ -227,6 +227,7 @@ function Deploy-RustServer {
     Write-Host "Deploying $RustServerName to ${BelaUser}@${BelaHost}:${RemoteRoot}/..."
     Invoke-Native 'ssh' @("$BelaUser@$BelaHost", "mkdir -p $RemoteRoot")
     Invoke-Native 'scp' @($rustServerPathForScp, "${BelaUser}@${BelaHost}:${RemoteRoot}/${RustServerName}")
+    Invoke-Native 'ssh' @("$BelaUser@$BelaHost", "chmod +x ${RemoteRoot}/${RustServerName}")
 }
 
 function Deploy-StackRuntime {

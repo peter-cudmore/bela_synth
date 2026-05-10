@@ -41,7 +41,7 @@
 
 ## 2. Extract the shared-memory ABI for production state
 - [x] Replace the test-only SHM protocol with a production C ABI header/module.
-  - Existing test-only SHM stack lives in `src/shm_protocol.h` (single 128-byte `ShmTestPayload` record), `src/shm_test.cpp`/`src/shm_test.h` (C++ owner/reader behind `TEST_SHM`), and `tools/shm_writer` (Rust writer that codegens constants from the header).
+  - Existing test-only SHM stack lives in `src/shm_protocol.h` (single 128-byte `ShmTestPayload` record), `src/shm_test.cpp`/`src/shm_test.h` (C++ owner/reader behind `TEST_SHM`), and `bass_synth_ui/` (Rust UI crate that codegens constants from the header).
   - Build/runtime cutover is currently compile-time, not production-grade: `main.cpp` swaps `server.cpp` for `shm_test.cpp` under `TEST_SHM`, and `CMakeLists.txt` selects the alternate runtime source the same way.
   - There is also an older abandoned attempt in `src/patch_bank.cpp` / `src/patch_bank.h`: commented-out `shm_open`/`mmap` wiring around `PatchBank`, with the live code falling back to `new PatchBank()`.
   - The source-of-truth ABI now lives in `include/shm_abi.h`: it defines the shared magic/version/object names plus explicit `BassSynthShmHeader`, `BassSynthShmTimestamps`, and `BassSynthBootstrapTextPayload` layouts with fixed offsets and size assertions.
@@ -52,8 +52,8 @@
 - [x] Keep Rust and C++ in sync for `Patch`, `PatchBank`, enums, and message IDs without duplicating fragile hand-written layouts.
 - [x] Add C++ and Rust ABI/layout tests for every shared struct.
   - `include/shm_abi.h` now defines canonical C ABI structs for patch/config/bank/shared-state/command/event transport, with fixed names, versions, sizes, and sequence fields.
-  - `tests/shm_abi_test.cpp` now asserts the ABI structs match the live C++ `Patch`, `PatchBank`, and `Config` layouts, while `tools/shm_writer` bindgen-generates Rust struct bindings from the same header and verifies the Rust-side layout contract.
-  - `tools/shm_writer/build.rs` now also scrapes `include/messages.hpp` to generate Rust constants for synth enums and `synth_message_id(section, parameter)`, removing another hand-maintained cross-language copy.
+  - `tests/shm_abi_test.cpp` now asserts the ABI structs match the live C++ `Patch`, `PatchBank`, and `Config` layouts, while `bass_synth_ui/` bindgen-generates Rust struct bindings from the same header and verifies the Rust-side layout contract.
+  - `bass_synth_ui/build.rs` now also scrapes `include/messages.hpp` to generate Rust constants for synth enums and `synth_message_id(section, parameter)`, removing another hand-maintained cross-language copy.
 
 ## 3. Design the IPC topology around the clarified ownership model
 - [x] Shared memory is the source of truth for the full patch bank and config; write that ownership model down explicitly.
@@ -125,7 +125,7 @@
 - [x] Make sure Rust-side concurrency does not hold async locks across unrelated awaits.
   - `src/patch_bank.cpp`, `src/runtime.cpp`, and `src/main.cpp` now make the shared region/config authoritative in non-RT code, persist runtime config/current-slot at startup+shutdown, and keep all POSIX IPC on the non-RT runtime thread.
   - `src/kernel/rt_main.cpp` now seeds the synth from shared patch-bank state before audio starts; the RT audio callback still only drains `MidiInterface::queue` and `to_audio_thread`.
-  - `tools/shm_writer/src/main.rs` is now an axum/tokio server that snapshots shared memory per request, writes full patch/config structs before bumping sequences and posting the semaphore, sends MQ commands for active control actions, and fans out SSE from MQ-delivered UI events.
+  - `bass_synth_ui/src/` is now an axum/tokio server that snapshots shared memory per request, writes full patch/config structs before bumping sequences and posting the semaphore, sends MQ commands for active control actions, and fans out SSE from MQ-delivered UI events.
 
 ## 11. Update build, deploy, and process model
 - [x] Replace the temporary Rust writer build target with the real Rust server binary in the deploy flow.
@@ -145,4 +145,4 @@
   - `tools/verify_bass_synth_stack.sh` now verifies on target: current-patch HTTP edit with `params_change` SSE, dormant background-slot edit, Rust restart recovery, and C++ restart persistence/recovery. The optional MIDI load check remains available behind `VERIFY_MIDI_LOAD=1` for setups with an injectable ALSA port.
   - Bela-target Rust cross-compilation now succeeds with the CMake-aligned clang/ld toolchain settings plus local unversioned-library shims for `libdl`, `librt`, `libm`, and `libutil`.
   - `tests/shared_state_test.cpp` now covers shared-memory manager lifecycle, config/current-slot persistence, and sequence/semaphore behavior using a host-built test binary with patch I/O stubs.
-  - `tools/shm_writer/src/main.rs` tests now cover ABI helpers, MQ command framing, static route behavior, `/api/parameters` current-patch command emission, and dormant background-slot `PUT /api/patches/{id}` behavior against temporary SHM/MQ fixtures.
+  - `bass_synth_ui/src/` tests now cover ABI helpers, MQ framing, queue-overflow policy, static route behavior, `/api/parameters` current-patch command emission, and dormant background-slot `PUT /api/patches/{id}` behavior against temporary SHM/MQ fixtures.

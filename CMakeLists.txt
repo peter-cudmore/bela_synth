@@ -42,7 +42,7 @@ set(INCLUDE_DIRECTORIES
 )
 
 link_directories(
-    ${CMAKE_SOURCE_DIR}/tools/shm_writer/link_shims
+    ${CMAKE_SOURCE_DIR}/link_shims
     ${SYSROOT}/usr/xenomai/lib
     ${BELA_ROOT}/lib
 )
@@ -62,7 +62,7 @@ target_link_libraries(bass_synth
         belaextra
         mathneon
         rt
-        ${CMAKE_SOURCE_DIR}/tools/shm_writer/link_shims/libdl.so
+        ${CMAKE_SOURCE_DIR}/link_shims/libdl.so
 )
 
 
@@ -152,7 +152,7 @@ target_include_directories(shared_state_test
 
 target_link_libraries(shared_state_test
         rt
-        ${CMAKE_SOURCE_DIR}/tools/shm_writer/link_shims/libdl.so
+        ${CMAKE_SOURCE_DIR}/link_shims/libdl.so
         )
 
 add_test(NAME shared_state_test COMMAND shared_state_test)

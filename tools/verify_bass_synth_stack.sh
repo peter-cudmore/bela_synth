@@ -8,7 +8,7 @@ MIDI_PORT="${MIDI_PORT:-${1:-}}"
 VERIFY_MIDI_LOAD="${VERIFY_MIDI_LOAD:-0}"
 WORK_DIR="$(mktemp -d /tmp/bass_synth_verify.XXXXXX)"
 APP_LOG="$WORK_DIR/bass_synth.log"
-SERVER_LOG="$WORK_DIR/bass_synth_server.log"
+SERVER_LOG="$WORK_DIR/bass_synth_ui.log"
 SSE_LOG="$WORK_DIR/events.log"
 APP_PID=""
 SERVER_PID=""
@@ -122,7 +122,7 @@ start_app() {
 start_server() {
     (
         cd "$ROOT_DIR"
-        "$ROOT_DIR/bass_synth_server"
+        "$ROOT_DIR/bass_synth_ui"
     ) >>"$SERVER_LOG" 2>&1 &
     SERVER_PID=$!
 }
@@ -159,7 +159,7 @@ require_command python3
 
 
 
-killall bass_synth bass_synth_server 2>/dev/null || true
+killall bass_synth bass_synth_ui 2>/dev/null || true
 
 if command -v systemctl >/dev/null && systemctl is-active --quiet bass_synth_stack.service; then
     SERVICE_WAS_ACTIVE=1

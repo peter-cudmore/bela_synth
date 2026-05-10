@@ -3,9 +3,9 @@ set -eu
 
 ROOT_DIR="/root/bass_synth"
 APP_BIN="$ROOT_DIR/bass_synth"
-SERVER_BIN="$ROOT_DIR/bass_synth_server"
+SERVER_BIN="$ROOT_DIR/bass_synth_ui"
 APP_LOG="$ROOT_DIR/bass_synth.log"
-SERVER_LOG="$ROOT_DIR/bass_synth_server.log"
+SERVER_LOG="$ROOT_DIR/bass_synth_ui.log"
 
 if [ ! -x "$APP_BIN" ]; then
   echo "missing executable: $APP_BIN" >&2
