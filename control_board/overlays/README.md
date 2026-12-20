@@ -85,6 +85,38 @@ this is separate from the RGB/BGR color-order setting.
 The panel's base orientation also compensates for horizontal mirroring so text reads normally; requested rotation
 is applied on top of that correction.
 
+## Reusable driver bindings
+
+`tools/display_touch_tester` also provides a `#![no_std]` library with independent
+`display` and `touch` modules. Synchronous bindings use `embedded-hal`; the optional
+`async` feature adds native `embedded-hal-async` bindings. Neither driver module
+requires an allocator, Tokio, or any particular executor.
+
+- `display::init` initializes the synchronous ST7796 driver. The caller owns its SPI
+  interface and scratch buffer; the Linux tester now borrows a stack buffer instead
+  of leaking one. Panel inversion and horizontal-mirror compensation are retained.
+- `display::asynchronous::init` uses the [runtime-independent `lcd-async` driver][async-display].
+  Its asynchronous transfers accept borrowed pixel buffers, including partial
+  rectangles; a heap-allocated or full-screen framebuffer is not required.
+- `touch::Touchscreen` provides synchronous FT6336U I2C access.
+  `touch::asynchronous::Touchscreen` provides native async I2C reads and mode control.
+  Both use the same touch report types and coordinate transforms.
+- GPIO setup, reset sequencing, Linux IRQ deadlines/cleanup, device discovery, and
+  the diagnostic UI remain in the `linux`-feature tester binary. The `async` feature
+  does not wrap blocking Linux I/O in an async function.
+
+The default `linux` feature retains the existing tester CLI. For bare-metal use,
+disable default features and enable `async` only when needed. From the repo root:
+
+```sh
+cargo check -p display_touch_tester --no-default-features --lib \
+  --target thumbv7em-none-eabihf
+cargo check -p display_touch_tester --no-default-features --features async --lib \
+  --target thumbv7em-none-eabihf
+```
+
+[async-display]: https://docs.rs/lcd-async/0.1.3/lcd_async/
+
 ## Staged bring-up
 
 Stop at the first failed gate. Save logs, wiring photos and logic-analyzer captures with the kernel/image/cape revision.
