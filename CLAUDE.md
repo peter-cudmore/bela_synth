@@ -37,10 +37,10 @@ BeagleBone Black header mapping for the current display/touch integration attemp
 - `P8.31` — `SD_CS`
 - `P8.37` — `LCD_RST`
 - `P8.36` — `SPI_SCL`
+- `P8.40` — `TP_RST`
 
 ### P9
-- `P9.17` — `TP_INT`
-- `P9.23` — `TP_RST`
+- `P9.11` — `TP_INT` (GPIO0_30; keep UART4 disabled)
 - `P9.24` — `I2C_SCL`
 - `P9.26` — `I2C_SDA`
 

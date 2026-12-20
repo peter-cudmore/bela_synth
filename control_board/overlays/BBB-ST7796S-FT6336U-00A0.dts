@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-2.0-only
 /*
- * BeagleBone Black overlay for the ST7796S + FT6336U wiring.
+ * ST7796S + FT6336U bring-up on BeagleBone Black with a standard Bela cape.
+ * Target: legacy Bela Linux 4.14 spi-gpio/spidev bindings.
  *
- * Requested pin mapping:
+ * Wiring (move TP_INT and TP_RST off Bela pins before loading):
  *   P8.13  -> LCD_BL
  *   P8.17  -> LCD_CS
  *   P8.19  -> LCD_DC
@@ -11,25 +12,22 @@
  *   P8.31  -> SD_CS
  *   P8.37  -> LCD_RST
  *   P8.36  -> SPI_SCL
- *   P9.17  -> TP_INT
- *   P9.23  -> TP_RST
+ *   P9.11  -> TP_INT
+ *   P8.40  -> TP_RST
  *
  * Notes:
- * - P9.24/P9.26 stay on the base Bela overlay's I2C bus.
- * - SPI is implemented with spi-gpio, matching the BELA-CTAG overlay style,
- *   because these pins are not a native BBB SPI bus.
- * - The HDMI framer is disabled so the reused LCD pins are available.
+ * - P9.24/P9.26 retain Bela's I2C1 configuration; touch stays in userspace.
+ * - Keep UART4 disabled: P9.11 is its RX pin.
+ * - Neither native SPI bus is available without taking Bela audio/analog pins.
+ * - Do NOT also load BB-BELA-CTAG-SPI: it owns P8.14/P8.17/P8.31.
+ * - LCDC is disabled; eMMC, Bela digitals, McASP and PRU are untouched.
+ * - SD is deliberately deselected, not exposed as a second spidev.
+ * See README.md for kernel prerequisites, wiring, boot setup and acceptance gates.
  */
 
 /dts-v1/;
 /plugin/;
 
-
-&{/chosen} {
-	overlays {
-		BBB-ST7796S-FT6336U-00A0 = "2026-05-10";
-	};
-};
 
 / {
 	compatible = "ti,beaglebone", "ti,beaglebone-black", "ti,beaglebone-green";
@@ -46,8 +44,8 @@
 		"P8.35",
 		"P8.36",
 		"P8.37",
-		"P9.16",
-		"P9.23",
+		"P8.40",
+		"P9.11",
 		"spi_gpio";
 
 	fragment@0 {
@@ -61,17 +59,15 @@
 			P8_35_pinmux { status = "disabled"; }; /* SPI_MOSI */
 			P8_36_pinmux { status = "disabled"; }; /* SPI_SCL */
 			P8_37_pinmux { status = "disabled"; }; /* LCD_RST */
-			P9_17_pinmux { status = "disabled"; }; /* TP_INT */
-			P9_23_pinmux { status = "disabled"; }; /* TP_RST */
+			P8_40_pinmux { status = "disabled"; }; /* TP_RST */
+			P9_11_pinmux { status = "disabled"; }; /* TP_INT */
 		};
 	};
 
 	fragment@1 {
-		target = <&i2c0>;
+		target = <&lcdc>;
 		__overlay__ {
-			tda19988 {
-				status = "disabled";
-			};
+			status = "disabled";
 		};
 	};
 
@@ -80,16 +76,19 @@
 		__overlay__ {
 			bb_st7796s_ft6336u_pins: pinmux_bb_st7796s_ft6336u_pins {
 				pinctrl-single,pins = <
-					0x024 0x27 /* gpmc_ad9.gpio0_23   P8.13 LCD_BL   | MODE7 | OUTPUT_PULLDOWN */
-					0x028 0x37 /* gpmc_ad10.gpio0_26  P8.14 SPI_MISO | MODE7 | INPUT_PULLUP */
-					0x02c 0x17 /* gpmc_ad11.gpio0_27  P8.17 LCD_CS   | MODE7 | OUTPUT_PULLUP */
-					0x020 0x27 /* gpmc_ad8.gpio0_22   P8.19 LCD_DC   | MODE7 | OUTPUT_PULLDOWN */
-					0x0d8 0x17 /* lcd_data14.gpio0_10 P8.31 SD_CS    | MODE7 | OUTPUT_PULLUP */
-					0x0d0 0x17 /* lcd_data12.gpio0_8  P8.35 SPI_MOSI | MODE7 | OUTPUT_PULLUP */
-					0x0c8 0x17 /* lcd_data10.gpio2_16 P8.36 SPI_SCL  | MODE7 | OUTPUT_PULLUP */
-					0x0c0 0x27 /* lcd_data8.gpio2_14  P8.37 LCD_RST  | MODE7 | OUTPUT_PULLDOWN */
-					0x04c 0x37 /* ehrpwm1b.gpio1_19   P9.16 TP_INT   | MODE7 | INPUT_PULLUP */
-					0x044 0x27 /* gpmc_a1.gpio1_17    P9.23 TP_RST   | MODE7 | OUTPUT_PULLDOWN */
+					/* Mode 7; 0x07 = pull-down, 0x17 = pull-up, bit 5 = RX enabled.
+					 * Pad mux does not set GPIO direction or output level.
+					 */
+					0x024 0x07 /* gpmc_ad9.gpio0_23   P8.13 LCD_BL */
+					0x028 0x37 /* gpmc_ad10.gpio0_26  P8.14 SPI_MISO, RX + pull-up */
+					0x02c 0x17 /* gpmc_ad11.gpio0_27  P8.17 LCD_CS */
+					0x020 0x07 /* gpmc_ad8.gpio0_22   P8.19 LCD_DC */
+					0x0d8 0x17 /* lcd_data14.gpio0_10 P8.31 SD_CS */
+					0x0d0 0x07 /* lcd_data12.gpio0_8  P8.35 SPI_MOSI */
+					0x0c8 0x07 /* lcd_data10.gpio2_16 P8.36 SPI_SCL */
+					0x0c0 0x07 /* lcd_data8.gpio2_14  P8.37 LCD_RST */
+					0x0bc 0x07 /* lcd_data7.gpio2_13  P8.40 TP_RST */
+					0x070 0x37 /* gpmc_wait0.gpio0_30 P9.11 TP_INT, RX + pull-up */
 				>;
 			};
 		};
@@ -101,11 +100,15 @@
 			spi_gpio {
 				compatible = "spi-gpio";
 
-				gpio-sck = <&gpio2 16 0>;             /* P8.36 */
-				gpio-mosi = <&gpio0 8 0>;             /* P8.35 */
-				gpio-miso = <&gpio0 26 0>;            /* P8.14 */
-				cs-gpios = <&gpio0 27 0>, <&gpio0 10 0>; /* P8.17, P8.31 */
-				num-chipselects = <2>;
+				/* Linux 4.14 uses these legacy names and raw GPIO levels.
+				 * CS flags are intentionally 0, matching Bela's CTAG driver usage;
+				 * spi-gpio drives active-low CS from the SPI mode itself.
+				 */
+				gpio-sck = <&gpio2 16 0>;  /* P8.36 */
+				gpio-mosi = <&gpio0 8 0>;  /* P8.35 */
+				gpio-miso = <&gpio0 26 0>; /* P8.14 */
+				cs-gpios = <&gpio0 27 0>; /* P8.17 */
+				num-chipselects = <1>;
 
 				#address-cells = <1>;
 				#size-cells = <0>;
@@ -115,22 +118,31 @@
 				pinctrl-0 = <&bb_st7796s_ft6336u_pins>;
 
 				channel@0 {
-					#address-cells = <1>;
-					#size-cells = <0>;
-
 					compatible = "spidev";
 					reg = <0>;
 					spi-max-frequency = <1000000>;
 				};
+			};
+		};
+	};
 
-				channel@1 {
-					#address-cells = <1>;
-					#size-cells = <0>;
+	fragment@4 {
+		target = <&gpio0>;
+		__overlay__ {
+			display_sd_deselect {
+				gpio-hog;
+				gpios = <10 0>; /* P8.31, physical high = SD deselected */
+				output-high;
+				line-name = "display-sd-deselect";
+			};
+		};
+	};
 
-					compatible = "spidev";
-					reg = <1>;
-					spi-max-frequency = <1000000>;
-				};
+	fragment@5 {
+		target-path = "/chosen";
+		__overlay__ {
+			overlays {
+				BBB-ST7796S-FT6336U-00A0 = "2026-12-12";
 			};
 		};
 	};

@@ -10,5 +10,6 @@ embedded-hal = "1"
 ft6336u-driver = "1"
 linux-embedded-hal = "0.4"
 mipidsi = "0.10"
+nix = { version = "0.27", default-features = false, features = ["poll"] }
 spidev = "0.6.1"
 sysfs_gpio = "0.6.2"
